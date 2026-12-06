@@ -23,7 +23,7 @@ export default async function NextEventCard() {
     .limit(1)
     .single();
 
-  if (!race) return <div className="p-8 text-slate-500 font-f1 italic">Geen komende races gevonden...</div>;
+  if (!race) return <div className="p-8 text-slate-500 font-f1 italic">De laatste race van het seizoen is gefinished. Op naar volgend raceseizoen!..</div>;
 
   const { data: { user } } = await supabase.auth.getUser();
   let preds: Prediction[] = [];
