@@ -89,12 +89,19 @@ export default function AdminDashboard() {
               label="Uitslag Invoeren" 
               highlight 
             />
+            <MenuCard 
+              title="WK Eindstand" 
+              step="03" 
+              desc="Wereldkampioen coureur & team (25 pnt)." 
+              href="/admin/season" 
+              label="WK Uitslag Invoeren" 
+            />
           </div>
 
           {/* RECHTER KOLOM: EXPORT CENTER */}
           <div className="bg-[#161a23] border-2 border-green-500/30 rounded-3xl p-8 flex flex-col shadow-[0_0_50px_rgba(34,197,94,0.05)]">
             <div className="mb-8">
-              <div className="text-green-500 text-[10px] font-black mb-1 italic tracking-[0.2em]">STAP 03</div>
+              <div className="text-green-500 text-[10px] font-black mb-1 italic tracking-[0.2em]">STAP 04</div>
               <h2 className="text-2xl font-black italic uppercase">Export Center</h2>
               <p className="text-slate-500 text-[10px] uppercase italic">Genereer PDF voor offline gebruik</p>
             </div>
