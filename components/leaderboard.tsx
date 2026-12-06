@@ -18,6 +18,7 @@ interface LeaderboardEntry {
   user_id: string;
   nickname: string;
   urer_name: string;
+  trophy?: "gold" | "silver" | string | null;
   grand_total: number;
   season?: {
     driver_points?: number;
@@ -26,6 +27,24 @@ interface LeaderboardEntry {
   scores: {
     [raceId: number]: { q?: number; r?: number; s?: number };
   };
+}
+
+function TrophyIcon({ type }: { type: "gold" | "silver" }) {
+  const isGold = type === "gold";
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="currentColor"
+      aria-label={isGold ? "1e prijs - Gouden beker" : "2e prijs - Zilveren beker"}
+      className={`w-3.5 h-3.5 shrink-0 ${
+        isGold
+          ? "text-yellow-400 drop-shadow-[0_0_6px_rgba(250,204,21,0.5)]"
+          : "text-slate-300 drop-shadow-[0_0_5px_rgba(203,213,225,0.35)]"
+      }`}
+    >
+      <path d="M5 3a1 1 0 0 0-1 1v2a5 5 0 0 0 4 4.9V13a3.001 3.001 0 0 0 2 2.83V18H8a1 1 0 0 0-1 1v1a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1v-1a1 1 0 0 0-1-1h-2v-2.17A3.001 3.001 0 0 0 16 13v-2.1A5 5 0 0 0 20 6V4a1 1 0 0 0-1-1H5Zm1 2h2v3.87A3.003 3.003 0 0 1 6 6V5Zm10 3.87V5h2v1a3.003 3.003 0 0 1-2 2.87Z" />
+    </svg>
+  );
 }
 
 export default function Leaderboard() {
@@ -51,7 +70,7 @@ export default function Leaderboard() {
 
       const { data: board } = await supabase
         .from("leaderboard")
-        .select("user_id, nickname, urer_name, grand_total")
+        .select("user_id, nickname, urer_name, trophy, grand_total")
         .order("grand_total", { ascending: false });
 
       const [qScores, rScores, sScores, seasonScores] = await Promise.all([
@@ -130,8 +149,8 @@ export default function Leaderboard() {
             <thead>
               <tr className="bg-white/5 text-[10px] font-f1 uppercase tracking-widest text-slate-400">
                 <th className="sticky left-0 z-30 bg-[#1c212c] py-2 px-2 font-black w-8 text-center border-b border-white/5">#</th>
-                <th className="sticky left-8 z-30 bg-[#1c212c] py-2 px-4 font-black min-w-[120px] border-b border-white/5">NAAM</th>
-                <th className="sticky left-[152px] z-30 bg-[#222834] py-2 px-3 text-center font-black text-green-400 border-b border-white/5 border-r-2 border-green-500/50 shadow-[4px_0_10px_-2px_rgba(0,0,0,0.5)]">TOT</th>
+                <th className="sticky left-8 z-30 bg-[#1c212c] py-2 px-4 font-black min-w-[136px] border-b border-white/5">NAAM</th>
+                <th className="sticky left-[168px] z-30 bg-[#222834] py-2 px-3 text-center font-black text-green-400 border-b border-white/5 border-r-2 border-green-500/50 shadow-[4px_0_10px_-2px_rgba(0,0,0,0.5)]">TOT</th>
 
                 {hasSeasonResults && (
                   <th
@@ -155,7 +174,7 @@ export default function Leaderboard() {
               <tr className="text-[11px] font-f1 uppercase text-slate-500 bg-black/10">
                 <th className="sticky left-0 z-30 bg-[#1c212c] border-b border-white/5"></th>
                 <th className="sticky left-8 z-30 bg-[#1c212c] border-b border-white/5"></th>
-                <th className="sticky left-[152px] z-30 bg-[#222834] border-b border-white/5 border-r-2 border-green-500/50"></th>
+                <th className="sticky left-[168px] z-30 bg-[#222834] border-b border-white/5 border-r-2 border-green-500/50"></th>
 
                 {hasSeasonResults && (
                   <Fragment>
@@ -191,11 +210,16 @@ export default function Leaderboard() {
                     </span>
                   </td>
                   <td className="sticky left-8 z-10 bg-[#161a23] py-2 px-4 border-b border-white/5 group-hover:bg-[#1c222d]">
-                    <p className="font-f1 font-black italic uppercase text-[11px] tracking-tight text-white whitespace-nowrap">
-                      {index_entry.nickname || index_entry.urer_name || "Coureur"}
-                    </p>
+                    <div className="flex items-center gap-1.5 whitespace-nowrap">
+                      <p className="font-f1 font-black italic uppercase text-[11px] tracking-tight text-white">
+                        {index_entry.nickname || index_entry.urer_name || "Coureur"}
+                      </p>
+                      {(index_entry.trophy === "gold" || index_entry.trophy === "silver") && (
+                        <TrophyIcon type={index_entry.trophy} />
+                      )}
+                    </div>
                   </td>
-                  <td className="sticky left-[152px] z-10 bg-[#1c212c] py-2 px-3 text-center font-f1 font-black italic text-xs text-green-400 border-b border-white/5 border-r-2 border-green-500/50 group-hover:bg-[#222834] shadow-[4px_0_10px_-2px_rgba(0,0,0,0.5)]">
+                  <td className="sticky left-[168px] z-10 bg-[#1c212c] py-2 px-3 text-center font-f1 font-black italic text-xs text-green-400 border-b border-white/5 border-r-2 border-green-500/50 group-hover:bg-[#222834] shadow-[4px_0_10px_-2px_rgba(0,0,0,0.5)]">
                     {index_entry.grand_total || 0}
                   </td>
 
