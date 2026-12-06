@@ -174,7 +174,7 @@ export default function AdminSeasonResultsPage() {
             >
               <option value="">-- Kies Constructeur --</option>
               {teams.map((t) => (
-                <option key={t.team_id} value={t.team_name}>
+                <option key={t.team_id} value={t.team_id}>
                   {t.team_name}
                 </option>
               ))}
