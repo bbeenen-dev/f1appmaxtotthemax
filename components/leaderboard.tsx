@@ -18,7 +18,7 @@ interface LeaderboardEntry {
   user_id: string;
   nickname: string;
   urer_name: string;
-  trophy?: "gold" | "silver" | string | null;
+  trophy?: "gold" | "silver" | "bronze" | string | null;
   grand_total: number;
   season?: {
     driver_points?: number;
@@ -29,18 +29,28 @@ interface LeaderboardEntry {
   };
 }
 
-function TrophyIcon({ type }: { type: "gold" | "silver" }) {
-  const isGold = type === "gold";
+function TrophyIcon({ type }: { type: "gold" | "silver" | "bronze" }) {
+  const styles = {
+    gold: {
+      label: "1e prijs - Gouden beker",
+      classes: "text-yellow-400 drop-shadow-[0_0_6px_rgba(250,204,21,0.5)]",
+    },
+    silver: {
+      label: "2e prijs - Zilveren beker",
+      classes: "text-slate-300 drop-shadow-[0_0_5px_rgba(203,213,225,0.35)]",
+    },
+    bronze: {
+      label: "3e prijs - Koperen beker",
+      classes: "text-amber-600 drop-shadow-[0_0_5px_rgba(217,119,6,0.45)]",
+    },
+  }[type];
+
   return (
     <svg
       viewBox="0 0 24 24"
       fill="currentColor"
-      aria-label={isGold ? "1e prijs - Gouden beker" : "2e prijs - Zilveren beker"}
-      className={`w-3.5 h-3.5 shrink-0 ${
-        isGold
-          ? "text-yellow-400 drop-shadow-[0_0_6px_rgba(250,204,21,0.5)]"
-          : "text-slate-300 drop-shadow-[0_0_5px_rgba(203,213,225,0.35)]"
-      }`}
+      aria-label={styles.label}
+      className={`w-3.5 h-3.5 shrink-0 ${styles.classes}`}
     >
       <path d="M5 3a1 1 0 0 0-1 1v2a5 5 0 0 0 4 4.9V13a3.001 3.001 0 0 0 2 2.83V18H8a1 1 0 0 0-1 1v1a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1v-1a1 1 0 0 0-1-1h-2v-2.17A3.001 3.001 0 0 0 16 13v-2.1A5 5 0 0 0 20 6V4a1 1 0 0 0-1-1H5Zm1 2h2v3.87A3.003 3.003 0 0 1 6 6V5Zm10 3.87V5h2v1a3.003 3.003 0 0 1-2 2.87Z" />
     </svg>
@@ -214,7 +224,9 @@ export default function Leaderboard() {
                       <p className="font-f1 font-black italic uppercase text-[11px] tracking-tight text-white">
                         {index_entry.nickname || index_entry.urer_name || "Coureur"}
                       </p>
-                      {(index_entry.trophy === "gold" || index_entry.trophy === "silver") && (
+                      {(index_entry.trophy === "gold" ||
+                        index_entry.trophy === "silver" ||
+                        index_entry.trophy === "bronze") && (
                         <TrophyIcon type={index_entry.trophy} />
                       )}
                     </div>
