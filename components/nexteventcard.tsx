@@ -10,20 +10,27 @@ interface Prediction {
 export default async function NextEventCard() {
   await headers();
   const supabase = await createClient();
-  
+
   const bufferTime = new Date(Date.now() - 3 * 60 * 60 * 1000).toISOString();
 
-  // Aanpassing: Filter toegevoegd op status 'scheduled'
+  // Filter op seizoen 2027 en status 'scheduled'
   const { data: race } = await supabase
     .from('races')
     .select('*')
+    .eq('year', 2027)
     .gt('race_start', bufferTime)
-    .eq('status', 'scheduled') 
+    .eq('status', 'scheduled')
     .order('race_start', { ascending: true })
     .limit(1)
-    .single();
+    .maybeSingle();
 
-  if (!race) return <div className="p-8 text-slate-500 font-f1 italic">De laatste race van het seizoen is afgevlagd. Op naar het volgend raceseizoen!..</div>;
+  if (!race) {
+    return (
+      <div className="p-8 text-slate-500 font-f1 italic">
+        De laatste race van het 2027-seizoen is afgevlagd. Op naar het volgend raceseizoen!..
+      </div>
+    );
+  }
 
   const { data: { user } } = await supabase.auth.getUser();
   let preds: Prediction[] = [];
@@ -47,25 +54,26 @@ export default async function NextEventCard() {
   const isComplete = needsSprint ? (hasQualy && hasRace && hasSprint) : (hasQualy && hasRace);
 
   const formatSessionTime = (dateStr: string | null) => {
-    if (!dateStr) return null;
+    if (!dateStr) return "-";
     const date = new Date(dateStr);
-    
-    const day = date.toLocaleDateString('nl-NL', { 
-      weekday: 'short', 
-      timeZone: 'Europe/Amsterdam' 
+
+    const day = date.toLocaleDateString('nl-NL', {
+      weekday: 'short',
+      timeZone: 'Europe/Amsterdam'
     }).replace('.', '');
 
-    const time = date.toLocaleTimeString('nl-NL', { 
-      hour: '2-digit', 
-      minute: '2-digit', 
+    const time = date.toLocaleTimeString('nl-NL', {
+      hour: '2-digit',
+      minute: '2-digit',
       hour12: false,
-      timeZone: 'Europe/Amsterdam' 
+      timeZone: 'Europe/Amsterdam'
     });
 
     return `${day.charAt(0).toUpperCase() + day.slice(1)} ${time}`;
   };
 
   const formatDateRange = (fp1: string, raceStart: string) => {
+    if (!fp1 || !raceStart) return "";
     const start = new Date(fp1);
     const end = new Date(raceStart);
     const month = end.toLocaleDateString('nl-NL', { month: 'short' });
@@ -73,15 +81,15 @@ export default async function NextEventCard() {
   };
 
   return (
-    <Link 
-      href={`/races/${race.id}`} 
+    <Link
+      href={`/races/${race.id}`}
       className="relative p-6 h-full min-h-[160px] flex flex-col justify-between overflow-hidden group/card border border-white/5 rounded-3xl bg-[#161a23]"
     >
       <div className="flex justify-between items-start mb-2">
         <span className={`font-f1 ${isComplete ? 'text-green-500' : 'text-[#e10600]'} uppercase text-xs tracking-[0.2em] font-black italic`}>
           Round {race.round} • {new Date(race.race_start) > new Date() ? 'Next Event' : 'Live / Recent'}
         </span>
-        
+
         {isComplete && (
           <div className="text-green-500 bg-green-500/10 p-1 rounded-full">
             <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={4}>
