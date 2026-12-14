@@ -80,12 +80,12 @@ export default function HomePage() {
         />
         <div className="absolute inset-0 bg-gradient-to-b from-black/40 via-transparent to-[#0f111a]" />
         <header className="absolute inset-0 flex flex-col justify-end items-center pb-8 p-4 text-center">
-          <span className="text-[10px] font-black italic uppercase tracking-[0.35em] text-[#e10600] mb-1">
+          <h1 className="text-4xl md:text-6xl font-black italic uppercase tracking-tighter leading-none text-white">
             Season 2027
-          </span>
-          <h1 className="text-5xl md:text-7xl font-black italic uppercase tracking-tighter leading-none">
-            f1 <span className="text-[#e10600]">poule</span>
           </h1>
+          <p className="text-xl md:text-2xl font-black italic uppercase tracking-tight leading-none text-white mt-1">
+            f1 <span className="text-[#e10600]">poule</span>
+          </p>
         </header>
       </div>
 
