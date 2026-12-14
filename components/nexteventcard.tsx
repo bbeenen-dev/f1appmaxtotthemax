@@ -120,11 +120,11 @@ export default async function NextEventCard() {
         {race.has_sprint ? (
           <>
             <div className="flex flex-col items-center text-center">
-              <span className="text-[11px] text-orange-500 uppercase font-black tracking-wider">SQ</span>
+              <span className="text-[11px] text-slate-400 uppercase font-black tracking-wider">SQ</span>
               <span className="text-xs text-white font-f1 italic font-bold">{formatSessionTime(race.fp2_start)}</span>
             </div>
             <div className="flex flex-col items-center text-center">
-              <span className="text-[11px] text-orange-500 uppercase font-black tracking-wider">Sprint</span>
+              <span className="text-[11px] text-slate-400 uppercase font-black tracking-wider">Sprint</span>
               <span className="text-xs text-white font-f1 italic font-bold">{formatSessionTime(race.sprint_race_start)}</span>
             </div>
           </>
@@ -142,11 +142,11 @@ export default async function NextEventCard() {
         )}
 
         <div className="flex flex-col items-center text-center">
-          <span className="text-[11px] text-[#e10600] uppercase font-black tracking-wider">Qualy</span>
+          <span className="text-[11px] text-slate-400 uppercase font-black tracking-wider">Qualy</span>
           <span className="text-xs text-white font-f1 italic font-bold">{formatSessionTime(race.qualifying_start)}</span>
         </div>
         <div className="flex flex-col items-center text-center">
-          <span className="text-[11px] text-[#e10600] uppercase font-black tracking-wider">Race</span>
+          <span className="text-[11px] text-slate-400 uppercase font-black tracking-wider">Race</span>
           <span className="text-xs text-white font-f1 italic font-bold">{formatSessionTime(race.race_start)}</span>
         </div>
       </div>
