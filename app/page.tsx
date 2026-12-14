@@ -1,59 +1,99 @@
 import Link from 'next/link'
 import Image from 'next/image'
+import { createClient } from '@supabase/supabase-js'
 
-const menuBlocks = [
-  {
-    title: 'Prijzengeld',
-    subtitle: 'Pot & uitbetaling 2027',
-    tag: '01 • FINANCE',
-    active: false,
-  },
-  {
-    title: 'Top 3',
-    subtitle: 'Huidige podiumstand',
-    tag: '02 • STANDINGS',
-    active: false,
-  },
-  {
-    title: 'Next Event',
-    subtitle: 'Aftellen naar startlichten',
-    tag: '03 • NEXT GP',
-    active: false,
-  },
-  {
-    title: 'Jaarkalender',
-    subtitle: 'Alle Grands Prix 2027',
-    tag: '04 • SCHEDULE',
-    active: false,
-  },
-  {
-    title: 'Coureurs',
-    subtitle: 'Grid & teams 2027',
-    tag: '05 • LINE-UP',
-    active: false,
-  },
-  {
-    title: 'Deelnemers',
-    subtitle: 'Alle spelers in de pool',
-    tag: '06 • PADDOCK',
-    active: false,
-  },
-  {
-    title: 'Jaarvoorspellingen',
-    subtitle: 'WK Coureur & Constructeur',
-    tag: '07 • SEASON BET',
-    active: false,
-  },
-  {
-    title: '2025-2026',
-    subtitle: 'Bekijk eindstand & archief',
-    tag: '08 • ARCHIEF',
-    active: true,
-    href: '/2025-2026',
-  },
-]
+interface MenuBlock {
+  title: string
+  subtitle: string
+  tag: string
+  active: boolean
+  href?: string
+}
 
-export default function HomePage() {
+async function getNextEventHref(): Promise<string> {
+  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL
+  const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
+
+  if (!supabaseUrl || !supabaseAnonKey) {
+    return '/races?year=2027'
+  }
+
+  const supabase = createClient(supabaseUrl, supabaseAnonKey)
+  const nowIso = new Date().toISOString()
+
+  const { data: nextRace } = await supabase
+    .from('races')
+    .select('id')
+    .eq('year', 2027)
+    .eq('status', 'scheduled')
+    .gte('race_start', nowIso)
+    .order('race_start', { ascending: true })
+    .limit(1)
+    .maybeSingle()
+
+  if (nextRace?.id) {
+    return `/races/${nextRace.id}`
+  }
+
+  return '/races?year=2027'
+}
+
+export default async function HomePage() {
+  const nextEventHref = await getNextEventHref()
+
+  const menuBlocks: MenuBlock[] = [
+    {
+      title: 'Prijzengeld',
+      subtitle: 'Pot & uitbetaling 2027',
+      tag: '01 • FINANCE',
+      active: false,
+    },
+    {
+      title: 'Top 3',
+      subtitle: 'Huidige podiumstand',
+      tag: '02 • STANDINGS',
+      active: false,
+    },
+    {
+      title: 'Next Event',
+      subtitle: 'Aftellen naar startlichten',
+      tag: '03 • NEXT GP',
+      active: true,
+      href: nextEventHref,
+    },
+    {
+      title: 'Jaarkalender',
+      subtitle: 'Alle Grands Prix 2027',
+      tag: '04 • SCHEDULE',
+      active: false,
+    },
+    {
+      title: 'Coureurs',
+      subtitle: 'Grid & teams 2027',
+      tag: '05 • LINE-UP',
+      active: false,
+    },
+    {
+      title: 'Deelnemers',
+      subtitle: 'Alle spelers in de pool',
+      tag: '06 • PADDOCK',
+      active: false,
+    },
+    {
+      title: 'Jaarvoorspellingen',
+      subtitle: 'WK Coureur & Constructeur',
+      tag: '07 • SEASON BET',
+      active: false,
+    },
+    {
+      title: '2025-2026',
+      subtitle: 'Bekijk eindstand & archief',
+      tag: '08 • ARCHIEF',
+      active: true,
+      href: '/2025-2026',
+    },
+  ]
+
   return (
     <div className="min-h-screen bg-[#0f111a] text-white pb-32 font-f1">
       {/* HERO SECTIE */}
