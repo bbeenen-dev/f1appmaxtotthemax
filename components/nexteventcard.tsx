@@ -80,6 +80,9 @@ export default async function NextEventCard() {
     return `${start.getDate()}-${end.getDate()} ${month}`;
   };
 
+  const eventLabel = new Date(race.race_start) > new Date() ? 'NEXT EVENT' : 'LIVE / RECENT';
+  const dateRangeLabel = formatDateRange(race.fp1_start, race.race_start);
+
   return (
     <Link
       href={`/races/${race.id}`}
@@ -87,7 +90,7 @@ export default async function NextEventCard() {
     >
       <div className="flex justify-between items-start mb-2">
         <span className={`font-f1 ${isComplete ? 'text-green-500' : 'text-[#e10600]'} uppercase text-sm md:text-base tracking-[0.15em] font-black italic`}>
-          Round {race.round} • {new Date(race.race_start) > new Date() ? 'Next Event' : 'Live / Recent'}
+          {race.round} - {eventLabel}{dateRangeLabel ? ` - ${dateRangeLabel}` : ''}
         </span>
 
         {isComplete && (
@@ -103,68 +106,62 @@ export default async function NextEventCard() {
         <h2 className="font-f1 text-2xl font-black italic uppercase leading-tight tracking-tight mb-1 group-hover/card:text-[#e10600] transition-colors text-white">
           {race.race_name}
         </h2>
-        <div className="flex items-center gap-3">
-          <p className="text-slate-200 font-black uppercase text-xs md:text-sm tracking-widest italic font-f1">
-            {race.city_name}
-          </p>
-          <span className="text-slate-600 text-sm">•</span>
-          <p className="text-white text-xl font-black uppercase italic font-f1 leading-none">
-            {formatDateRange(race.fp1_start, race.race_start)}
-          </p>
-        </div>
+        <p className="text-slate-200 font-black uppercase text-sm md:text-base tracking-widest italic font-f1">
+          {race.city_name}
+        </p>
       </div>
 
       <div className="grid grid-cols-5 gap-1 mb-6 relative z-10 border-t border-white/5 pt-4">
-        <div className="flex flex-col">
+        <div className="flex flex-col items-center text-center">
           <span className="text-[11px] text-slate-400 uppercase font-black tracking-wider">FP1</span>
           <span className="text-xs text-white font-f1 italic font-bold">{formatSessionTime(race.fp1_start)}</span>
         </div>
 
         {race.has_sprint ? (
           <>
-            <div className="flex flex-col">
+            <div className="flex flex-col items-center text-center">
               <span className="text-[11px] text-orange-500 uppercase font-black tracking-wider">SQ</span>
               <span className="text-xs text-white font-f1 italic font-bold">{formatSessionTime(race.fp2_start)}</span>
             </div>
-            <div className="flex flex-col">
+            <div className="flex flex-col items-center text-center">
               <span className="text-[11px] text-orange-500 uppercase font-black tracking-wider">Sprint</span>
               <span className="text-xs text-white font-f1 italic font-bold">{formatSessionTime(race.sprint_race_start)}</span>
             </div>
           </>
         ) : (
           <>
-            <div className="flex flex-col">
+            <div className="flex flex-col items-center text-center">
               <span className="text-[11px] text-slate-400 uppercase font-black tracking-wider">FP2</span>
               <span className="text-xs text-white font-f1 italic font-bold">{formatSessionTime(race.fp2_start)}</span>
             </div>
-            <div className="flex flex-col">
+            <div className="flex flex-col items-center text-center">
               <span className="text-[11px] text-slate-400 uppercase font-black tracking-wider">FP3</span>
               <span className="text-xs text-white font-f1 italic font-bold">{formatSessionTime(race.fp3_start)}</span>
             </div>
           </>
         )}
 
-        <div className="flex flex-col">
+        <div className="flex flex-col items-center text-center">
           <span className="text-[11px] text-[#e10600] uppercase font-black tracking-wider">Qualy</span>
           <span className="text-xs text-white font-f1 italic font-bold">{formatSessionTime(race.qualifying_start)}</span>
         </div>
-        <div className="flex flex-col">
+        <div className="flex flex-col items-center text-center">
           <span className="text-[11px] text-[#e10600] uppercase font-black tracking-wider">Race</span>
           <span className="text-xs text-white font-f1 italic font-bold">{formatSessionTime(race.race_start)}</span>
         </div>
       </div>
 
       <div className="flex gap-4 relative z-10">
-        <div className="flex flex-col gap-1.5">
-          <span className="text-xs text-white uppercase font-black tracking-wider">Qualy</span>
-          <div className={`h-2.5 w-16 rounded-full transition-all duration-500 ${hasQualy ? 'bg-green-500 shadow-[0_0_8px_rgba(34,197,94,0.3)]' : 'bg-slate-800'}`} />
-        </div>
         {needsSprint && (
           <div className="flex flex-col gap-1.5">
             <span className="text-xs text-white uppercase font-black tracking-wider">Sprint</span>
             <div className={`h-2.5 w-16 rounded-full transition-all duration-500 ${hasSprint ? 'bg-green-500 shadow-[0_0_8px_rgba(34,197,94,0.3)]' : 'bg-slate-800'}`} />
           </div>
         )}
+        <div className="flex flex-col gap-1.5">
+          <span className="text-xs text-white uppercase font-black tracking-wider">Qualy</span>
+          <div className={`h-2.5 w-16 rounded-full transition-all duration-500 ${hasQualy ? 'bg-green-500 shadow-[0_0_8px_rgba(34,197,94,0.3)]' : 'bg-slate-800'}`} />
+        </div>
         <div className="flex flex-col gap-1.5">
           <span className="text-xs text-white uppercase font-black tracking-wider">Race</span>
           <div className={`h-2.5 w-16 rounded-full transition-all duration-500 ${hasRace ? 'bg-green-500 shadow-[0_0_8px_rgba(34,197,94,0.3)]' : 'bg-slate-800'}`} />
