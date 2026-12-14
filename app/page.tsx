@@ -63,9 +63,10 @@ export default async function HomePage() {
     },
     {
       title: 'Jaarkalender',
-      subtitle: 'Alle Grands Prix 2027',
+      subtitle: 'Alle races van het 2027 seizoen',
       tag: '04 • SCHEDULE',
-      active: false,
+      active: true,
+      href: '/races?year=2027',
     },
     {
       title: 'Coureurs',
