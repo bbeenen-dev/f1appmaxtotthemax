@@ -1,12 +1,14 @@
 "use client";
 
-import { useEffect, useRef, useState } from 'react';
+import { Suspense, useEffect, useRef, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
 import { createBrowserClient } from '@supabase/ssr';
 import Link from 'next/link';
 
 interface Race {
   id: number;
   round: number;
+  year: number;
   race_name: string;
   city_name: string;
   race_start: string;
@@ -16,7 +18,7 @@ interface Race {
   qualifying_start: string;
   sprint_race_start?: string;
   has_sprint: boolean;
-  status: string; // Nieuwe kolom toegevoegd
+  status: string;
 }
 
 interface Prediction {
@@ -24,7 +26,12 @@ interface Prediction {
   type: 'race' | 'qualy' | 'sprint';
 }
 
-export default function CalendarPage() {
+function CalendarPageContent() {
+  const searchParams = useSearchParams();
+  const yearParam = searchParams.get('year');
+  const parsedYear = yearParam ? Number(yearParam) : 2027;
+  const selectedYear = Number.isNaN(parsedYear) ? 2027 : parsedYear;
+
   const [races, setRaces] = useState<Race[]>([]);
   const [predictions, setPredictions] = useState<Prediction[]>([]);
   const [loading, setLoading] = useState(true);
@@ -36,41 +43,74 @@ export default function CalendarPage() {
   );
 
   useEffect(() => {
+    let isCancelled = false;
+
     async function fetchData() {
+      setLoading(true);
       const { data: { user } } = await supabase.auth.getUser();
-      
-      // Filter direct in de query op status 'scheduled'
+
+      // Filter op geselecteerd jaar (standaard 2027) en status 'scheduled'
       const { data: racesData } = await supabase
         .from('races')
         .select('*')
-        .eq('status', 'scheduled') 
+        .eq('year', selectedYear)
+        .eq('status', 'scheduled')
         .order('round', { ascending: true });
-      
-      if (racesData) setRaces(racesData);
 
-      if (user) {
+      const seasonRaces = racesData || [];
+      if (!isCancelled) {
+        setRaces(seasonRaces);
+      }
+
+      if (user && seasonRaces.length > 0) {
+        const raceIds = seasonRaces.map((r) => r.id);
+
         const [racePreds, qualiPreds, sprintPreds] = await Promise.all([
-          supabase.from('predictions_race').select('race_id').eq('user_id', user.id),
-          supabase.from('predictions_qualifying').select('race_id').eq('user_id', user.id),
-          supabase.from('predictions_sprint').select('race_id').eq('user_id', user.id),
+          supabase
+            .from('predictions_race')
+            .select('race_id')
+            .eq('user_id', user.id)
+            .in('race_id', raceIds),
+          supabase
+            .from('predictions_qualifying')
+            .select('race_id')
+            .eq('user_id', user.id)
+            .in('race_id', raceIds),
+          supabase
+            .from('predictions_sprint')
+            .select('race_id')
+            .eq('user_id', user.id)
+            .in('race_id', raceIds),
         ]);
 
         const all: Prediction[] = [];
-        racePreds.data?.forEach(p => all.push({ race_id: p.race_id, type: 'race' }));
-        qualiPreds.data?.forEach(p => all.push({ race_id: p.race_id, type: 'qualy' }));
-        sprintPreds.data?.forEach(p => all.push({ race_id: p.race_id, type: 'sprint' }));
-        setPredictions(all);
+        racePreds.data?.forEach((p) => all.push({ race_id: p.race_id, type: 'race' }));
+        qualiPreds.data?.forEach((p) => all.push({ race_id: p.race_id, type: 'qualy' }));
+        sprintPreds.data?.forEach((p) => all.push({ race_id: p.race_id, type: 'sprint' }));
+
+        if (!isCancelled) {
+          setPredictions(all);
+        }
+      } else if (!isCancelled) {
+        setPredictions([]);
       }
-      setLoading(false);
+
+      if (!isCancelled) {
+        setLoading(false);
+      }
     }
+
     fetchData();
-  }, []);
+    return () => {
+      isCancelled = true;
+    };
+  }, [selectedYear]);
 
   useEffect(() => {
     if (!loading && races.length > 0) {
       const now = new Date();
-      const nextRaceIndex = races.findIndex(r => new Date(r.race_start) > now);
-      
+      const nextRaceIndex = races.findIndex((r) => new Date(r.race_start) > now);
+
       if (nextRaceIndex !== -1) {
         setTimeout(() => {
           const element = document.getElementById(`race-card-${races[nextRaceIndex].id}`);
@@ -85,17 +125,17 @@ export default function CalendarPage() {
   const formatSessionTime = (dateStr: string | null) => {
     if (!dateStr) return "-";
     const date = new Date(dateStr);
-    
-    const day = date.toLocaleDateString('nl-NL', { 
-      weekday: 'short', 
-      timeZone: 'Europe/Amsterdam' 
+
+    const day = date.toLocaleDateString('nl-NL', {
+      weekday: 'short',
+      timeZone: 'Europe/Amsterdam'
     }).replace('.', '');
 
-    const time = date.toLocaleTimeString('nl-NL', { 
-      hour: '2-digit', 
-      minute: '2-digit', 
+    const time = date.toLocaleTimeString('nl-NL', {
+      hour: '2-digit',
+      minute: '2-digit',
       hour12: false,
-      timeZone: 'Europe/Amsterdam' 
+      timeZone: 'Europe/Amsterdam'
     });
 
     return `${day.charAt(0).toUpperCase() + day.slice(1)} ${time}`;
@@ -123,7 +163,7 @@ export default function CalendarPage() {
         <div className="max-w-5xl mx-auto">
           <div className="w-16 md:w-24 h-1 bg-[#e10600] mb-4 shadow-[0_0_15px_rgba(225,6,0,0.5)]"></div>
           <h1 className="font-f1 text-3xl md:text-6xl font-black italic uppercase tracking-tighter">
-            F1 Kalender <span className="text-slate-500">2026</span>
+            F1 Kalender <span className="text-slate-500">{selectedYear}</span>
           </h1>
         </div>
       </header>
@@ -131,26 +171,26 @@ export default function CalendarPage() {
       <main className="flex-1 p-6 md:p-12 pb-32">
         <div className="max-w-5xl mx-auto grid gap-6 md:grid-cols-2 lg:grid-cols-3">
           {races.map((race: Race) => {
-            const preds = predictions.filter(p => p.race_id === race.id);
-            const hasQualy = preds.some(p => p.type === 'qualy');
-            const hasRace = preds.some(p => p.type === 'race');
-            const hasSprint = preds.some(p => p.type === 'sprint');
+            const preds = predictions.filter((p) => p.race_id === race.id);
+            const hasQualy = preds.some((p) => p.type === 'qualy');
+            const hasRace = preds.some((p) => p.type === 'race');
+            const hasSprint = preds.some((p) => p.type === 'sprint');
             const needsSprint = race.has_sprint;
             const isComplete = needsSprint ? (hasQualy && hasRace && hasSprint) : (hasQualy && hasRace);
 
             return (
-              <Link 
-                key={race.id} 
+              <Link
+                key={race.id}
                 id={`race-card-${race.id}`}
-                href={`/races/${race.id}`} 
+                href={`/races/${race.id}`}
                 className="group relative p-[1px] rounded-3xl transition-all duration-500 overflow-hidden block hover:shadow-[0_0_20px_rgba(225,6,0,0.15)]"
               >
                 <div className={`absolute inset-0 transition-opacity duration-500 ${
-                  isComplete 
-                    ? 'bg-[conic-gradient(from_180deg_at_0%_50%,#22c55e_0deg,#22c55e_40deg,transparent_90deg)] opacity-100' 
+                  isComplete
+                    ? 'bg-[conic-gradient(from_180deg_at_0%_50%,#22c55e_0deg,#22c55e_40deg,transparent_90deg)] opacity-100'
                     : 'bg-[conic-gradient(from_180deg_at_0%_50%,#e10600_0deg,#e10600_40deg,transparent_90deg)] opacity-40 group-hover:opacity-100'
                 }`} />
-                
+
                 <div className="relative bg-[#161a23] rounded-[calc(1.5rem-1px)] p-6 h-full flex flex-col transition-colors group-hover:bg-[#1c222d]">
                   <div className="flex justify-between items-start mb-4">
                     <span className={`font-f1 ${isComplete ? 'text-green-500' : 'text-slate-500'} uppercase text-[10px] tracking-widest leading-none`}>
@@ -164,11 +204,11 @@ export default function CalendarPage() {
                       </div>
                     )}
                   </div>
-                  
+
                   <h2 className="font-f1 text-2xl font-black italic uppercase mb-1 leading-tight tracking-tight text-white group-hover:text-[#e10600] transition-colors">
                     {race.race_name}
                   </h2>
-                  
+
                   <div className="flex items-center gap-2 mb-4">
                     <p className="text-slate-400 font-f1 font-black uppercase text-xs tracking-wider italic">
                       {race.city_name}
@@ -220,7 +260,6 @@ export default function CalendarPage() {
                   </div>
 
                   <div className="flex gap-3 mt-auto relative z-10">
-                    
                     <div className="flex flex-col gap-1">
                       <span className="text-[7px] text-slate-600 uppercase font-black tracking-tighter">Qualy</span>
                       <div className={`h-1.5 w-10 rounded-full transition-all duration-500 ${hasQualy ? 'bg-green-500 shadow-[0_0_8px_rgba(34,197,94,0.3)]' : 'bg-slate-800'}`} />
@@ -237,7 +276,7 @@ export default function CalendarPage() {
                     </div>
                   </div>
                 </div>
-                
+
                 <div className={`absolute -right-2 -bottom-4 font-f1 text-8xl font-black italic transition-colors select-none pointer-events-none opacity-[0.03] uppercase ${
                   isComplete ? 'text-green-500' : 'text-white'
                 }`}>
@@ -249,5 +288,19 @@ export default function CalendarPage() {
         </div>
       </main>
     </div>
+  );
+}
+
+export default function CalendarPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="min-h-screen bg-[#0f111a] flex items-center justify-center font-f1 italic text-[#e10600]">
+          KALENDER LADEN...
+        </div>
+      }
+    >
+      <CalendarPageContent />
+    </Suspense>
   );
 }

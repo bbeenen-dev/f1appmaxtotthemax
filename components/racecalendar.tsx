@@ -4,7 +4,7 @@ export default function RaceCalendar() {
   return (
     <div className="bg-[#161a23] hover:bg-[#1c222d] transition-colors duration-300">
       <Link 
-        href="/races" 
+        href="/races?year=2027" 
         className="group flex items-center p-6 w-full"
       >
         <div className="flex flex-col">
@@ -15,7 +15,7 @@ export default function RaceCalendar() {
           
           {/* Subtekst: Nu text-slate-400, text-xs en dezelfde vette F1-stijl */}
           <p className="text-slate-400 text-xs font-black uppercase tracking-[0.1em] italic mt-1">
-            Alle races van het 2026 seizoen
+            Alle races van het 2027 seizoen
           </p>
         </div>
       </Link>
