@@ -131,7 +131,7 @@ export default async function Season20252026Page() {
         {/* 3. STANDEN MATRIX */}
         <section>
           <Suspense fallback={<div className="bg-[#161a23] rounded-3xl p-10 text-center animate-pulse text-slate-500 uppercase italic text-xs">WK Matrix opbouwen...</div>}>
-            <Leaderboard />
+            <Leaderboard year={2026} />
           </Suspense>
         </section>
 
