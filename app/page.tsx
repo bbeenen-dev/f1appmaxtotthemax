@@ -58,7 +58,7 @@ const menuBlocks: MenuBlock[] = [
     active: false,
   },
   {
-    title: '2025-2026',
+    title: '2026',
     subtitle: 'Bekijk eindstand & archief',
     tag: '08 • ARCHIEF',
     active: true,
