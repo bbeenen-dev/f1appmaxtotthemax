@@ -79,7 +79,7 @@ export default function Leaderboard({ year = 2027 }: LeaderboardProps) {
     async function fetchFullLeaderboard() {
       setLoading(true);
 
-      // Haal alle races van het geselecteerde seizoen op (ongeacht status)
+      // Haal alle races van het geselecteerde seizoen op
       const { data: races } = await supabase
         .from("races")
         .select("id, year, slug, has_sprint, race_start, status")
@@ -119,7 +119,8 @@ export default function Leaderboard({ year = 2027 }: LeaderboardProps) {
           .in("race_id", seasonRaceIds),
         supabase
           .from("scores_season")
-          .select("user_id, driver_points, constructor_points"),
+          .select("user_id, driver_points, constructor_points, year")
+          .eq("year", year),
       ]);
 
       const seasonActive = (seasonScores.data?.length ?? 0) > 0;
