@@ -135,24 +135,6 @@ export default async function Season20252026Page() {
           </Suspense>
         </section>
 
-        {/* 4. SEIZOENSVOORSPELLINGEN */}
-        <section className="group relative p-[1px] rounded-3xl overflow-hidden shadow-xl">
-          <div className="absolute inset-0 bg-[conic-gradient(from_180deg_at_0%_50%,#eab308_0deg,#eab308_40deg,transparent_90deg)] opacity-40 group-hover:opacity-100 transition-opacity" />
-          <Link 
-            href="/predict/season-overview" 
-            className="relative block bg-[#161a23] rounded-[calc(1.5rem-1px)] p-6 transition-colors group-hover:bg-[#1c222d]"
-          >
-            <div>
-              <h2 className="text-2xl font-black italic uppercase text-white leading-tight">
-                Seizoensvoorspellingen
-              </h2>
-              <p className="text-slate-400 text-xs font-black uppercase tracking-[0.1em] italic">
-                Bekijk alle seizoensvoorspellingen
-              </p>
-            </div>
-          </Link>
-        </section>
-
       </div>
     </div>
   )
