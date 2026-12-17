@@ -57,7 +57,7 @@ export default async function Season20252026Page() {
               Archief
             </span>
             <p className="font-black italic uppercase text-sm text-white leading-tight">
-              Seizoen 2025 / 2026
+              Seizoen 2026
             </p>
           </div>
           <Link
