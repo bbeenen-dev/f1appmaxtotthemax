@@ -8,6 +8,7 @@ export const dynamic = "force-dynamic";
 // --- Interfaces ---
 interface RaceInfo {
   id: number;
+  year: number;
   slug: string;
   has_sprint: boolean;
   race_start: string;
@@ -27,6 +28,10 @@ interface LeaderboardEntry {
   scores: {
     [raceId: number]: { q?: number; r?: number; s?: number };
   };
+}
+
+interface LeaderboardProps {
+  year?: number;
 }
 
 function TrophyIcon({ type }: { type: "gold" | "silver" | "bronze" }) {
@@ -57,7 +62,7 @@ function TrophyIcon({ type }: { type: "gold" | "silver" | "bronze" }) {
   );
 }
 
-export default function Leaderboard() {
+export default function Leaderboard({ year = 2027 }: LeaderboardProps) {
   const [entries, setEntries] = useState<LeaderboardEntry[]>([]);
   const [activeRaces, setActiveRaces] = useState<RaceInfo[]>([]);
   const [hasSeasonResults, setHasSeasonResults] = useState(false);
@@ -69,51 +74,101 @@ export default function Leaderboard() {
   );
 
   useEffect(() => {
+    let isCancelled = false;
+
     async function fetchFullLeaderboard() {
       setLoading(true);
 
       const { data: races } = await supabase
         .from("races")
-        .select("id, slug, has_sprint, race_start, status")
-        .eq("status", "scheduled")
+        .select("id, year, slug, has_sprint, race_start, status")
+        .eq("year", year)
         .order("race_start", { ascending: true });
+
+      const seasonRaces = races || [];
+      const seasonRaceIds = seasonRaces.map((r) => r.id);
 
       const { data: board } = await supabase
         .from("leaderboard")
         .select("user_id, nickname, urer_name, trophy, grand_total")
         .order("grand_total", { ascending: false });
 
+      if (seasonRaceIds.length === 0) {
+        if (!isCancelled) {
+          setActiveRaces([]);
+          setHasSeasonResults(false);
+          setEntries([]);
+          setLoading(false);
+        }
+        return;
+      }
+
       const [qScores, rScores, sScores, seasonScores] = await Promise.all([
-        supabase.from("scores_qualifying").select("user_id, race_id, points"),
-        supabase.from("scores_race").select("user_id, race_id, points"),
-        supabase.from("scores_sprint").select("user_id, race_id, points"),
-        supabase.from("scores_season").select("user_id, driver_points, constructor_points"),
+        supabase
+          .from("scores_qualifying")
+          .select("user_id, race_id, points")
+          .in("race_id", seasonRaceIds),
+        supabase
+          .from("scores_race")
+          .select("user_id, race_id, points")
+          .in("race_id", seasonRaceIds),
+        supabase
+          .from("scores_sprint")
+          .select("user_id, race_id, points")
+          .in("race_id", seasonRaceIds),
+        supabase
+          .from("scores_season")
+          .select("user_id, driver_points, constructor_points"),
       ]);
 
       const seasonActive = (seasonScores.data?.length ?? 0) > 0;
-      setHasSeasonResults(seasonActive);
+      if (!isCancelled) {
+        setHasSeasonResults(seasonActive);
+      }
 
-      if (board && races) {
-        const filteredRaces = races.filter((race) => {
+      // Ontdubbel op user_id om dubbele rijen uit de leaderboard-bron te voorkomen
+      const uniqueBoardMap = new Map<string, NonNullable<typeof board>[number]>();
+      (board || []).forEach((row) => {
+        const existing = uniqueBoardMap.get(row.user_id);
+        if (!existing || (row.grand_total ?? 0) > (existing.grand_total ?? 0)) {
+          uniqueBoardMap.set(row.user_id, row);
+        }
+      });
+      const uniqueBoard = Array.from(uniqueBoardMap.values()).sort(
+        (a, b) => (b.grand_total ?? 0) - (a.grand_total ?? 0)
+      );
+
+      if (uniqueBoard.length > 0 && seasonRaces.length > 0) {
+        const filteredRaces = seasonRaces.filter((race) => {
           const hasQ = qScores.data?.some((s) => s.race_id === race.id);
           const hasR = rScores.data?.some((s) => s.race_id === race.id);
           const hasS = sScores.data?.some((s) => s.race_id === race.id);
           return hasQ || hasR || hasS;
         });
 
-        setActiveRaces([...filteredRaces].reverse());
+        if (!isCancelled) {
+          setActiveRaces([...filteredRaces].reverse());
+        }
 
-        const fullEntries: LeaderboardEntry[] = board.map((player) => {
+        const fullEntries: LeaderboardEntry[] = uniqueBoard.map((player) => {
           const playerScores: LeaderboardEntry["scores"] = {};
           filteredRaces.forEach((race) => {
             playerScores[race.id] = {
-              q: qScores.data?.find((s) => s.user_id === player.user_id && s.race_id === race.id)?.points,
-              r: rScores.data?.find((s) => s.user_id === player.user_id && s.race_id === race.id)?.points,
-              s: sScores.data?.find((s) => s.user_id === player.user_id && s.race_id === race.id)?.points,
+              q: qScores.data?.find(
+                (s) => s.user_id === player.user_id && s.race_id === race.id
+              )?.points,
+              r: rScores.data?.find(
+                (s) => s.user_id === player.user_id && s.race_id === race.id
+              )?.points,
+              s: sScores.data?.find(
+                (s) => s.user_id === player.user_id && s.race_id === race.id
+              )?.points,
             };
           });
 
-          const playerSeason = seasonScores.data?.find((s) => s.user_id === player.user_id);
+          const playerSeason = seasonScores.data?.find(
+            (s) => s.user_id === player.user_id
+          );
 
           return {
             ...player,
@@ -126,17 +181,30 @@ export default function Leaderboard() {
             scores: playerScores,
           };
         });
-        setEntries(fullEntries);
+
+        if (!isCancelled) {
+          setEntries(fullEntries);
+        }
+      } else if (!isCancelled) {
+        setActiveRaces([]);
+        setEntries([]);
       }
-      setLoading(false);
+
+      if (!isCancelled) {
+        setLoading(false);
+      }
     }
+
     fetchFullLeaderboard();
-  }, [supabase]);
+    return () => {
+      isCancelled = true;
+    };
+  }, [supabase, year]);
 
   if (loading)
     return (
       <div className="bg-[#161a23] rounded-3xl p-10 text-center animate-pulse text-slate-500 uppercase italic text-xs border border-white/5 font-f1">
-        WK Matrix opbouwen...
+        WK Matrix opbouwen ({year})...
       </div>
     );
 
@@ -147,140 +215,147 @@ export default function Leaderboard() {
       <div className="relative bg-[#161a23] rounded-[calc(1.5rem-1px)] overflow-hidden border border-white/5 transition-all">
         <div className="p-4 pb-2 border-b border-white/5">
           <h2 className="font-f1 text-xl font-black italic uppercase tracking-tighter text-white leading-none">
-            F1 <span className="text-[#e10600]">Stand</span>
+            F1 <span className="text-[#e10600]">Stand</span>{" "}
+            <span className="text-slate-500 text-sm">{year}</span>
           </h2>
           <p className="text-[9px] text-slate-500 uppercase font-bold mt-1 tracking-widest italic">
             Meest recente resultaten vooraan
           </p>
         </div>
 
-        <div className="overflow-x-auto overflow-y-hidden">
-          <table className="w-full text-left border-separate border-spacing-0 min-w-max">
-            <thead>
-              <tr className="bg-white/5 text-[10px] font-f1 uppercase tracking-widest text-slate-400">
-                <th className="sticky left-0 z-30 bg-[#1c212c] py-2 px-2 font-black w-8 text-center border-b border-white/5">#</th>
-                <th className="sticky left-8 z-30 bg-[#1c212c] py-2 px-4 font-black min-w-[136px] border-b border-white/5">NAAM</th>
-                <th className="sticky left-[168px] z-30 bg-[#222834] py-2 px-3 text-center font-black text-green-400 border-b border-white/5 border-r-2 border-green-500/50 shadow-[4px_0_10px_-2px_rgba(0,0,0,0.5)]">TOT</th>
+        {entries.length === 0 ? (
+          <div className="p-8 text-center text-slate-500 font-f1 italic text-xs uppercase tracking-wider">
+            Nog geen resultaten beschikbaar voor {year}.
+          </div>
+        ) : (
+          <div className="overflow-x-auto overflow-y-hidden">
+            <table className="w-full text-left border-separate border-spacing-0 min-w-max">
+              <thead>
+                <tr className="bg-white/5 text-[10px] font-f1 uppercase tracking-widest text-slate-400">
+                  <th className="sticky left-0 z-30 bg-[#1c212c] py-2 px-2 font-black w-8 text-center border-b border-white/5">#</th>
+                  <th className="sticky left-8 z-30 bg-[#1c212c] py-2 px-4 font-black min-w-[136px] border-b border-white/5">NAAM</th>
+                  <th className="sticky left-[168px] z-30 bg-[#222834] py-2 px-3 text-center font-black text-green-400 border-b border-white/5 border-r-2 border-green-500/50 shadow-[4px_0_10px_-2px_rgba(0,0,0,0.5)]">TOT</th>
 
-                {hasSeasonResults && (
-                  <th
-                    colSpan={2}
-                    className="py-2 px-2 text-center border-l border-white/10 font-black text-amber-400 bg-amber-500/10 border-b border-white/5 text-[11px] tracking-tighter"
-                  >
-                    WK
-                  </th>
-                )}
-
-                {activeRaces.map((race) => (
-                  <th
-                    key={race.id}
-                    colSpan={race.has_sprint ? 3 : 2}
-                    className="py-2 px-2 text-center border-l border-white/10 font-black text-white bg-black/20 border-b border-white/5 text-[11px] tracking-tighter"
-                  >
-                    {race.slug}
-                  </th>
-                ))}
-              </tr>
-              <tr className="text-[11px] font-f1 uppercase text-slate-500 bg-black/10">
-                <th className="sticky left-0 z-30 bg-[#1c212c] border-b border-white/5"></th>
-                <th className="sticky left-8 z-30 bg-[#1c212c] border-b border-white/5"></th>
-                <th className="sticky left-[168px] z-30 bg-[#222834] border-b border-white/5 border-r-2 border-green-500/50"></th>
-
-                {hasSeasonResults && (
-                  <Fragment>
-                    <th className="py-1 text-center border-l border-white/10 w-10 text-amber-400 border-b border-white/5 font-black text-xs">C</th>
-                    <th className="py-1 text-center w-10 text-amber-400 border-b border-white/5 font-black text-xs">T</th>
-                  </Fragment>
-                )}
-
-                {activeRaces.map((race) => (
-                  <Fragment key={`sub-${race.id}`}>
-                    {race.has_sprint && (
-                      <th className="py-1 text-center border-l border-white/10 w-10 text-orange-400 border-b border-white/5 font-black text-xs">S</th>
-                    )}
-                    <th className={`py-1 text-center w-10 border-b border-white/5 font-black text-xs ${!race.has_sprint ? "border-l border-white/10" : ""}`}>
-                      Q
-                    </th>
-                    <th className="py-1 text-center w-10 border-b border-white/5 font-black text-xs text-white">R</th>
-                  </Fragment>
-                ))}
-              </tr>
-            </thead>
-
-            <tbody className="divide-y divide-white/5">
-              {entries.map((index_entry, index) => (
-                <tr key={index_entry.user_id} className="hover:bg-white/5 transition-colors group">
-                  <td className="sticky left-0 z-10 bg-[#161a23] py-2 px-2 text-center border-b border-white/5 group-hover:bg-[#1c222d]">
-                    <span
-                      className={`font-f1 italic font-black text-[10px] ${
-                        index === 0 ? "text-yellow-500" : index === 1 ? "text-slate-300" : index === 2 ? "text-orange-400" : "text-slate-600"
-                      }`}
+                  {hasSeasonResults && (
+                    <th
+                      colSpan={2}
+                      className="py-2 px-2 text-center border-l border-white/10 font-black text-amber-400 bg-amber-500/10 border-b border-white/5 text-[11px] tracking-tighter"
                     >
-                      {index + 1}
-                    </span>
-                  </td>
-                  <td className="sticky left-8 z-10 bg-[#161a23] py-2 px-4 border-b border-white/5 group-hover:bg-[#1c222d]">
-                    <div className="flex items-center gap-1.5 whitespace-nowrap">
-                      <p className="font-f1 font-black italic uppercase text-[11px] tracking-tight text-white">
-                        {index_entry.nickname || index_entry.urer_name || "Coureur"}
-                      </p>
-                      {(index_entry.trophy === "gold" ||
-                        index_entry.trophy === "silver" ||
-                        index_entry.trophy === "bronze") && (
-                        <TrophyIcon type={index_entry.trophy} />
-                      )}
-                    </div>
-                  </td>
-                  <td className="sticky left-[168px] z-10 bg-[#1c212c] py-2 px-3 text-center font-f1 font-black italic text-xs text-green-400 border-b border-white/5 border-r-2 border-green-500/50 group-hover:bg-[#222834] shadow-[4px_0_10px_-2px_rgba(0,0,0,0.5)]">
-                    {index_entry.grand_total || 0}
-                  </td>
+                      WK
+                    </th>
+                  )}
+
+                  {activeRaces.map((race) => (
+                    <th
+                      key={race.id}
+                      colSpan={race.has_sprint ? 3 : 2}
+                      className="py-2 px-2 text-center border-l border-white/10 font-black text-white bg-black/20 border-b border-white/5 text-[11px] tracking-tighter"
+                    >
+                      {race.slug}
+                    </th>
+                  ))}
+                </tr>
+                <tr className="text-[11px] font-f1 uppercase text-slate-500 bg-black/10">
+                  <th className="sticky left-0 z-30 bg-[#1c212c] border-b border-white/5"></th>
+                  <th className="sticky left-8 z-30 bg-[#1c212c] border-b border-white/5"></th>
+                  <th className="sticky left-[168px] z-30 bg-[#222834] border-b border-white/5 border-r-2 border-green-500/50"></th>
 
                   {hasSeasonResults && (
                     <Fragment>
-                      <td
-                        className={`py-2 text-center border-l border-white/5 text-xs font-black italic border-b border-white/5 bg-amber-500/5 ${
-                          (index_entry.season?.driver_points ?? 0) > 0 ? "text-amber-400" : "text-slate-500"
-                        }`}
-                      >
-                        {index_entry.season?.driver_points ?? "-"}
-                      </td>
-                      <td
-                        className={`py-2 text-center text-xs font-black italic border-b border-white/5 bg-amber-500/5 ${
-                          (index_entry.season?.constructor_points ?? 0) > 0 ? "text-amber-400" : "text-slate-500"
-                        }`}
-                      >
-                        {index_entry.season?.constructor_points ?? "-"}
-                      </td>
+                      <th className="py-1 text-center border-l border-white/10 w-10 text-amber-400 border-b border-white/5 font-black text-xs">C</th>
+                      <th className="py-1 text-center w-10 text-amber-400 border-b border-white/5 font-black text-xs">T</th>
                     </Fragment>
                   )}
 
-                  {activeRaces.map((race) => {
-                    const s = index_entry.scores[race.id];
-                    return (
-                      <Fragment key={`cell-${index_entry.user_id}-${race.id}`}>
-                        {race.has_sprint && (
-                          <td className="py-2 text-center border-l border-white/5 text-xs text-slate-400 font-black italic border-b border-white/5">
-                            {s?.s ?? "-"}
-                          </td>
+                  {activeRaces.map((race) => (
+                    <Fragment key={`sub-${race.id}`}>
+                      {race.has_sprint && (
+                        <th className="py-1 text-center border-l border-white/10 w-10 text-orange-400 border-b border-white/5 font-black text-xs">S</th>
+                      )}
+                      <th className={`py-1 text-center w-10 border-b border-white/5 font-black text-xs ${!race.has_sprint ? "border-l border-white/10" : ""}`}>
+                        Q
+                      </th>
+                      <th className="py-1 text-center w-10 border-b border-white/5 font-black text-xs text-white">R</th>
+                    </Fragment>
+                  ))}
+                </tr>
+              </thead>
+
+              <tbody className="divide-y divide-white/5">
+                {entries.map((index_entry, index) => (
+                  <tr key={index_entry.user_id} className="hover:bg-white/5 transition-colors group">
+                    <td className="sticky left-0 z-10 bg-[#161a23] py-2 px-2 text-center border-b border-white/5 group-hover:bg-[#1c222d]">
+                      <span
+                        className={`font-f1 italic font-black text-[10px] ${
+                          index === 0 ? "text-yellow-500" : index === 1 ? "text-slate-300" : index === 2 ? "text-orange-400" : "text-slate-600"
+                        }`}
+                      >
+                        {index + 1}
+                      </span>
+                    </td>
+                    <td className="sticky left-8 z-10 bg-[#161a23] py-2 px-4 border-b border-white/5 group-hover:bg-[#1c222d]">
+                      <div className="flex items-center gap-1.5 whitespace-nowrap">
+                        <p className="font-f1 font-black italic uppercase text-[11px] tracking-tight text-white">
+                          {index_entry.nickname || index_entry.urer_name || "Coureur"}
+                        </p>
+                        {(index_entry.trophy === "gold" ||
+                          index_entry.trophy === "silver" ||
+                          index_entry.trophy === "bronze") && (
+                          <TrophyIcon type={index_entry.trophy} />
                         )}
+                      </div>
+                    </td>
+                    <td className="sticky left-[168px] z-10 bg-[#1c212c] py-2 px-3 text-center font-f1 font-black italic text-xs text-green-400 border-b border-white/5 border-r-2 border-green-500/50 group-hover:bg-[#222834] shadow-[4px_0_10px_-2px_rgba(0,0,0,0.5)]">
+                      {index_entry.grand_total || 0}
+                    </td>
+
+                    {hasSeasonResults && (
+                      <Fragment>
                         <td
-                          className={`py-2 text-center text-xs text-slate-400 font-black italic border-b border-white/5 ${
-                            !race.has_sprint ? "border-l border-white/5" : ""
+                          className={`py-2 text-center border-l border-white/5 text-xs font-black italic border-b border-white/5 bg-amber-500/5 ${
+                            (index_entry.season?.driver_points ?? 0) > 0 ? "text-amber-400" : "text-slate-500"
                           }`}
                         >
-                          {s?.q ?? "-"}
+                          {index_entry.season?.driver_points ?? "-"}
                         </td>
-                        <td className="py-2 text-center text-sm text-white font-black bg-white/5 italic border-b border-white/5">
-                          {s?.r ?? "-"}
+                        <td
+                          className={`py-2 text-center text-xs font-black italic border-b border-white/5 bg-amber-500/5 ${
+                            (index_entry.season?.constructor_points ?? 0) > 0 ? "text-amber-400" : "text-slate-500"
+                          }`}
+                        >
+                          {index_entry.season?.constructor_points ?? "-"}
                         </td>
                       </Fragment>
-                    );
-                  })}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+                    )}
+
+                    {activeRaces.map((race) => {
+                      const s = index_entry.scores[race.id];
+                      return (
+                        <Fragment key={`cell-${index_entry.user_id}-${race.id}`}>
+                          {race.has_sprint && (
+                            <td className="py-2 text-center border-l border-white/5 text-xs text-slate-400 font-black italic border-b border-white/5">
+                              {s?.s ?? "-"}
+                            </td>
+                          )}
+                          <td
+                            className={`py-2 text-center text-xs text-slate-400 font-black italic border-b border-white/5 ${
+                              !race.has_sprint ? "border-l border-white/5" : ""
+                            }`}
+                          >
+                            {s?.q ?? "-"}
+                          </td>
+                          <td className="py-2 text-center text-sm text-white font-black bg-white/5 italic border-b border-white/5">
+                            {s?.r ?? "-"}
+                          </td>
+                        </Fragment>
+                      );
+                    })}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
 
         <div className="bg-black/20 p-2">
           <p className="text-[9px] text-slate-600 uppercase font-black italic text-right px-4 tracking-widest">
