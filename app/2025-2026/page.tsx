@@ -128,26 +128,6 @@ export default async function Season20252026Page() {
           </div>
         </section>
 
-        {/* 1. NEXT EVENT */}
-        <section className="group relative p-[1px] rounded-3xl overflow-hidden shadow-2xl">
-          <div className="absolute inset-0 bg-[conic-gradient(from_180deg_at_0%_50%,#e10600_0deg,#e10600_40deg,transparent_90deg)] opacity-40" />
-          <div className="relative bg-[#161a23] rounded-[calc(1.5rem-1px)] p-1">
-            <Suspense fallback={<div className="h-32 animate-pulse bg-slate-800 rounded-2xl" />}>
-              <NextEventCard />
-            </Suspense>
-          </div>
-        </section>
-
-        {/* 2. KALENDER */}
-        <section className="group relative p-[1px] rounded-3xl overflow-hidden shadow-xl">
-          <div className="absolute inset-0 bg-[conic-gradient(from_180deg_at_0%_50%,#e10600_0deg,#e10600_40deg,transparent_90deg)] opacity-40" />
-          <div className="relative bg-[#161a23] rounded-[calc(1.5rem-1px)] overflow-hidden">
-            <Suspense fallback={<div className="p-8 text-slate-500 italic uppercase">Laden...</div>}>
-              <RaceCalendar />
-            </Suspense>
-          </div>
-        </section>
-
         {/* 3. STANDEN MATRIX */}
         <section>
           <Suspense fallback={<div className="bg-[#161a23] rounded-3xl p-10 text-center animate-pulse text-slate-500 uppercase italic text-xs">WK Matrix opbouwen...</div>}>
