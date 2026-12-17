@@ -79,6 +79,7 @@ export default function Leaderboard({ year = 2027 }: LeaderboardProps) {
     async function fetchFullLeaderboard() {
       setLoading(true);
 
+      // Haal alle races van het geselecteerde seizoen op (ongeacht status)
       const { data: races } = await supabase
         .from("races")
         .select("id, year, slug, has_sprint, race_start, status")
@@ -139,6 +140,7 @@ export default function Leaderboard({ year = 2027 }: LeaderboardProps) {
       );
 
       if (uniqueBoard.length > 0 && seasonRaces.length > 0) {
+        // Neem elke race van dit seizoen mee waarvoor ten minste één score bestaat
         const filteredRaces = seasonRaces.filter((race) => {
           const hasQ = qScores.data?.some((s) => s.race_id === race.id);
           const hasR = rScores.data?.some((s) => s.race_id === race.id);
@@ -209,17 +211,17 @@ export default function Leaderboard({ year = 2027 }: LeaderboardProps) {
     );
 
   return (
-    <section className="group relative p-[1px] rounded-3xl overflow-hidden shadow-2xl">
-      <div className="absolute inset-0 bg-[conic-gradient(from_180deg_at_50%_50%,#e10600_0deg,#e10600_40deg,transparent_90deg)] opacity-40" />
+    <section className="group relative p-[1px] rounded-3xl shadow-2xl">
+      <div className="absolute inset-0 rounded-3xl bg-[conic-gradient(from_180deg_at_50%_50%,#e10600_0deg,#e10600_40deg,transparent_90deg)] opacity-40 pointer-events-none" />
 
-      <div className="relative bg-[#161a23] rounded-[calc(1.5rem-1px)] overflow-hidden border border-white/5 transition-all">
+      <div className="relative bg-[#161a23] rounded-[calc(1.5rem-1px)] border border-white/5 transition-all">
         <div className="p-4 pb-2 border-b border-white/5">
           <h2 className="font-f1 text-xl font-black italic uppercase tracking-tighter text-white leading-none">
             F1 <span className="text-[#e10600]">Stand</span>{" "}
             <span className="text-slate-500 text-sm">{year}</span>
           </h2>
           <p className="text-[9px] text-slate-500 uppercase font-bold mt-1 tracking-widest italic">
-            Meest recente resultaten vooraan
+            Meest recente resultaten vooraan • Scroll horizontaal voor alle races
           </p>
         </div>
 
@@ -228,7 +230,7 @@ export default function Leaderboard({ year = 2027 }: LeaderboardProps) {
             Nog geen resultaten beschikbaar voor {year}.
           </div>
         ) : (
-          <div className="overflow-x-auto overflow-y-hidden">
+          <div className="w-full max-w-full overflow-x-auto pb-2">
             <table className="w-full text-left border-separate border-spacing-0 min-w-max">
               <thead>
                 <tr className="bg-white/5 text-[10px] font-f1 uppercase tracking-widest text-slate-400">
@@ -357,7 +359,7 @@ export default function Leaderboard({ year = 2027 }: LeaderboardProps) {
           </div>
         )}
 
-        <div className="bg-black/20 p-2">
+        <div className="bg-black/20 p-2 rounded-b-[calc(1.5rem-1px)]">
           <p className="text-[9px] text-slate-600 uppercase font-black italic text-right px-4 tracking-widest">
             {hasSeasonResults ? "C = WK Coureur | T = WK Team | " : ""}S = Sprint | Q = Qualy | R = Race
           </p>
