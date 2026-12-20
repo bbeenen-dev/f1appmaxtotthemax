@@ -43,7 +43,8 @@ const menuBlocks: MenuBlock[] = [
     title: 'Coureurs',
     subtitle: 'Grid & teams 2027',
     tag: '05 • LINE-UP',
-    active: false,
+    active: true,
+    href: '/drivers',
   },
   {
     title: 'Deelnemers',
