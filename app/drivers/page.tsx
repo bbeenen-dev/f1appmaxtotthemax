@@ -1,26 +1,29 @@
 import Link from 'next/link'
 
 interface ApiDriver {
-  racingNumber?: string
-  RacingNumber?: string
-  fullName?: string
-  FullName?: string
-  broadcastName?: string
-  BroadcastName?: string
-  tla?: string
-  Tla?: string
-  teamName?: string
-  TeamName?: string
-  teamColour?: string
-  TeamColour?: string
-  countryCode?: string
-  CountryCode?: string
-  headshotUrl?: string
+  RacingNumber: string
+  BroadcastName: string
+  FullName: string
+  Tla: string
+  Line: number
+  TeamName: string
+  TeamColour: string
+  FirstName: string
+  LastName: string
+  Reference: string
   HeadshotUrl?: string
+  PublicIdRight?: string
+}
+
+interface DriversApiResponse {
+  Drivers?: Record<string, ApiDriver>
+  _kf?: boolean
 }
 
 async function getDrivers(): Promise<ApiDriver[]> {
-  const baseUrl = process.env.F1_LIVETIMING_API_URL || process.env.NEXT_PUBLIC_F1_LIVETIMING_API_URL
+  const baseUrl =
+    process.env.F1_LIVETIMING_API_URL || process.env.NEXT_PUBLIC_F1_LIVETIMING_API_URL
+
   if (!baseUrl) return []
 
   try {
@@ -29,11 +32,12 @@ async function getDrivers(): Promise<ApiDriver[]> {
     })
     if (!res.ok) return []
 
-    const data = await res.json()
-    // Werkt zowel als de API een array teruggeeft als een object keyed op racing number
-    if (Array.isArray(data)) return data
-    if (data && typeof data === 'object') return Object.values(data) as ApiDriver[]
-    return []
+    const data: DriversApiResponse = await res.json()
+    if (!data?.Drivers) return []
+
+    return Object.values(data.Drivers)
+      .filter((d): d is ApiDriver => Boolean(d && d.RacingNumber))
+      .sort((a, b) => a.TeamName.localeCompare(b.TeamName) || a.Line - b.Line)
   } catch (error) {
     console.error('Fout bij ophalen coureurs:', error)
     return []
@@ -69,32 +73,28 @@ export default async function DriversPage() {
           </div>
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            {drivers.map((d, idx) => {
-              const number = d.racingNumber ?? d.RacingNumber ?? String(idx + 1)
-              const name = d.fullName ?? d.FullName ?? d.broadcastName ?? d.BroadcastName ?? 'Onbekend'
-              const team = d.teamName ?? d.TeamName ?? '-'
-              const tla = d.tla ?? d.Tla ?? ''
-              const rawColor = d.teamColour ?? d.TeamColour ?? 'e10600'
-              const color = rawColor.startsWith('#') ? rawColor : `#${rawColor}`
-              const headshot = d.headshotUrl ?? d.HeadshotUrl
+            {drivers.map((d) => {
+              const color = d.TeamColour.startsWith('#')
+                ? d.TeamColour
+                : `#${d.TeamColour}`
 
               return (
                 <div
-                  key={number}
+                  key={d.RacingNumber}
                   className="relative flex items-center gap-4 bg-[#161a23] border border-white/5 rounded-3xl p-4 overflow-hidden"
                   style={{ borderLeftWidth: '4px', borderLeftColor: color }}
                 >
                   <div className="w-16 h-16 rounded-2xl bg-black/30 overflow-hidden shrink-0 flex items-center justify-center">
-                    {headshot ? (
+                    {d.HeadshotUrl ? (
                       // eslint-disable-next-line @next/next/no-img-element
                       <img
-                        src={headshot}
-                        alt={name}
+                        src={d.HeadshotUrl}
+                        alt={d.FullName}
                         className="w-full h-full object-cover object-top"
                       />
                     ) : (
                       <span className="text-lg font-black italic text-slate-500">
-                        {tla || `#${number}`}
+                        {d.Tla || `#${d.RacingNumber}`}
                       </span>
                     )}
                   </div>
@@ -102,19 +102,17 @@ export default async function DriversPage() {
                   <div className="min-w-0">
                     <div className="flex items-center gap-2">
                       <span className="text-xs font-black italic" style={{ color }}>
-                        #{number}
+                        #{d.RacingNumber}
                       </span>
-                      {tla && (
-                        <span className="text-[10px] font-black uppercase tracking-widest text-slate-500">
-                          {tla}
-                        </span>
-                      )}
+                      <span className="text-[10px] font-black uppercase tracking-widest text-slate-500">
+                        {d.Tla}
+                      </span>
                     </div>
                     <h2 className="text-lg font-black italic uppercase tracking-tight text-white truncate">
-                      {name}
+                      {d.FullName}
                     </h2>
                     <p className="text-xs font-bold uppercase tracking-wider text-slate-400 truncate">
-                      {team}
+                      {d.TeamName}
                     </p>
                   </div>
                 </div>
