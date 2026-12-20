@@ -90,7 +90,7 @@ export default async function NextEventCard() {
     >
       <div className="flex justify-between items-start mb-2">
         <span className={`font-f1 ${isComplete ? 'text-green-500' : 'text-[#e10600]'} uppercase text-sm md:text-base tracking-[0.15em] font-black italic`}>
-          {race.round} - {eventLabel}{dateRangeLabel ? ` - ${dateRangeLabel}` : ''}
+          {eventLabel}{dateRangeLabel ? ` | ${dateRangeLabel}` : ''}
         </span>
 
         {isComplete && (
@@ -168,8 +168,8 @@ export default async function NextEventCard() {
         </div>
       </div>
 
-      <div className="absolute -right-4 -bottom-8 font-f1 text-[100px] font-black italic text-white/[0.03] select-none pointer-events-none uppercase whitespace-nowrap">
-        {race.slug || race.race_name}
+      <div className="absolute -right-2 -bottom-7 font-f1 text-[120px] md:text-[150px] font-black italic text-white/[0.04] select-none pointer-events-none uppercase leading-none">
+        {race.round}
       </div>
     </Link>
   );
