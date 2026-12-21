@@ -27,14 +27,14 @@ interface RaceRecord {
 }
 
 function getCircuitImageSrc(race: RaceRecord): string | null {
-  // 1. Gebruik eerst de expliciete URL/pad uit Supabase (bijv. "/circuits/bahrein.svg")
+  // 1. Gebruik eerst de expliciete URL/pad uit Supabase (bijv. "/circuits/bahrain.svg")
   const explicit = race.circuit_image_url || race.track_image_url;
   if (explicit) return explicit;
 
-  // 2. Fallback voor testfase: alleen Bahrein/Sakhir koppelen aan /circuits/bahrein.svg
+  // 2. Fallback voor testfase: alleen Bahrein/Sakhir koppelen aan /circuits/bahrain.svg
   const source = `${race.slug ?? ''} ${race.race_name ?? ''} ${race.city_name ?? ''}`.toLowerCase();
   if (source.includes('bahrain') || source.includes('bahrein') || source.includes('sakhir')) {
-    return '/circuits/bahrein.svg';
+    return '/circuits/bahrain.svg';
   }
 
   return null;
@@ -122,16 +122,23 @@ export default async function NextEventCard() {
       href={`/races/${race.id}`}
       className="relative p-6 h-full min-h-[160px] flex flex-col justify-between overflow-hidden group/card border border-white/5 rounded-3xl bg-[#161a23]"
     >
-      {/* Header + Circuitschema rechtsboven */}
+      {/* Header + groter circuitschema naadloos rechtsboven */}
       <div className="relative z-10 flex justify-between items-start gap-4 mb-2">
         <div className="flex flex-col gap-2 min-w-0">
-          <div className="flex items-center gap-2">
-            <span className={`font-f1 ${isComplete ? 'text-green-500' : 'text-[#e10600]'} uppercase text-sm md:text-base tracking-[0.15em] font-black italic`}>
-              {eventLabel}{dateRangeLabel ? ` | ${dateRangeLabel}` : ''}
-            </span>
+          <div className="flex items-start gap-2">
+            <div className="flex flex-col leading-none">
+              <span className={`font-f1 ${isComplete ? 'text-green-500' : 'text-[#e10600]'} uppercase text-sm md:text-base tracking-[0.15em] font-black italic`}>
+                {eventLabel}
+              </span>
+              {dateRangeLabel && (
+                <span className={`font-f1 ${isComplete ? 'text-green-400/80' : 'text-[#e10600]/80'} uppercase text-xs tracking-[0.15em] font-black italic mt-1`}>
+                  {dateRangeLabel}
+                </span>
+              )}
+            </div>
 
             {isComplete && (
-              <div className="text-green-500 bg-green-500/10 p-1 rounded-full">
+              <div className="text-green-500 bg-green-500/10 p-1 rounded-full shrink-0">
                 <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={4}>
                   <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
                 </svg>
@@ -149,24 +156,24 @@ export default async function NextEventCard() {
           </div>
         </div>
 
-        {/* Zwart-wit circuitschema rechtsboven */}
-        <div className="w-28 h-16 sm:w-36 sm:h-20 rounded-2xl bg-black/30 border border-white/10 p-2 shrink-0 flex items-center justify-center overflow-hidden">
+        {/* Circuitschema naadloos in de achtergrond (groter door gestapelde label/datum) */}
+        <div className="w-36 h-24 sm:w-48 sm:h-28 shrink-0 flex items-center justify-end overflow-hidden pointer-events-none">
           {circuitSrc ? (
             // eslint-disable-next-line @next/next/no-img-element
             <img
               src={circuitSrc}
               alt={`Circuitschema ${race.race_name}`}
-              className="w-full h-full object-contain grayscale invert contrast-150 opacity-85 group-hover/card:opacity-100 transition-opacity"
+              className="w-full h-full object-contain grayscale invert contrast-150 brightness-150 mix-blend-screen opacity-30 group-hover/card:opacity-50 transition-opacity duration-300"
             />
           ) : (
-            <span className="text-[10px] font-f1 font-black italic uppercase tracking-widest text-slate-500">
+            <span className="text-[10px] font-f1 font-black italic uppercase tracking-widest text-slate-500/60">
               {race.slug || `R${race.round}`}
             </span>
           )}
         </div>
       </div>
 
-      <div className="grid grid-cols-5 gap-1 mb-6 relative z-10 border-t border-white/5 pt-4">
+      <div className="grid grid-cols-5 gap-1 mb-5 relative z-10 border-t border-white/5 pt-4">
         <div className="flex flex-col items-center text-center">
           <span className="text-[11px] text-slate-400 uppercase font-black tracking-wider">FP1</span>
           <span className="text-xs text-white font-f1 italic font-bold">{formatSessionTime(race.fp1_start)}</span>
@@ -206,20 +213,21 @@ export default async function NextEventCard() {
         </div>
       </div>
 
-      <div className="flex gap-4 relative z-10">
+      {/* Compactere voorspellingsbalken onderin */}
+      <div className="flex gap-3 relative z-10">
         {needsSprint && (
-          <div className="flex flex-col gap-1.5">
-            <span className="text-xs text-white uppercase font-black tracking-wider">Sprint</span>
-            <div className={`h-2.5 w-16 rounded-full transition-all duration-500 ${hasSprint ? 'bg-green-500 shadow-[0_0_8px_rgba(34,197,94,0.3)]' : 'bg-slate-800'}`} />
+          <div className="flex flex-col gap-1">
+            <span className="text-[10px] text-slate-300 uppercase font-black tracking-wider">Sprint</span>
+            <div className={`h-1.5 w-11 rounded-full transition-all duration-500 ${hasSprint ? 'bg-green-500 shadow-[0_0_6px_rgba(34,197,94,0.3)]' : 'bg-slate-800'}`} />
           </div>
         )}
-        <div className="flex flex-col gap-1.5">
-          <span className="text-xs text-white uppercase font-black tracking-wider">Qualy</span>
-          <div className={`h-2.5 w-16 rounded-full transition-all duration-500 ${hasQualy ? 'bg-green-500 shadow-[0_0_8px_rgba(34,197,94,0.3)]' : 'bg-slate-800'}`} />
+        <div className="flex flex-col gap-1">
+          <span className="text-[10px] text-slate-300 uppercase font-black tracking-wider">Qualy</span>
+          <div className={`h-1.5 w-11 rounded-full transition-all duration-500 ${hasQualy ? 'bg-green-500 shadow-[0_0_6px_rgba(34,197,94,0.3)]' : 'bg-slate-800'}`} />
         </div>
-        <div className="flex flex-col gap-1.5">
-          <span className="text-xs text-white uppercase font-black tracking-wider">Race</span>
-          <div className={`h-2.5 w-16 rounded-full transition-all duration-500 ${hasRace ? 'bg-green-500 shadow-[0_0_8px_rgba(34,197,94,0.3)]' : 'bg-slate-800'}`} />
+        <div className="flex flex-col gap-1">
+          <span className="text-[10px] text-slate-300 uppercase font-black tracking-wider">Race</span>
+          <div className={`h-1.5 w-11 rounded-full transition-all duration-500 ${hasRace ? 'bg-green-500 shadow-[0_0_6px_rgba(34,197,94,0.3)]' : 'bg-slate-800'}`} />
         </div>
       </div>
 
