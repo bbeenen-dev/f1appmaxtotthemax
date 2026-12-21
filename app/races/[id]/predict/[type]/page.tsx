@@ -360,7 +360,7 @@ export default function PredictionPage() {
                                                     >
                                                         <div
                                                             className={`w-7 text-center font-f1 font-black italic text-lg shrink-0 ${
-                                                                isInPointsZone ? "text-[#e10600]" : "text-slate-700"
+                                                                isInPointsZone ? "text-white" : "text-slate-700"
                                                             }`}
                                                         >
                                                             {index + 1}
