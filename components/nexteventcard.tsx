@@ -27,57 +27,14 @@ interface RaceRecord {
 }
 
 function getCircuitImageSrc(race: RaceRecord): string | null {
-  // 1. Gebruik eerst een expliciete URL/pad uit Supabase indien aanwezig
+  // 1. Gebruik eerst de expliciete URL/pad uit Supabase (bijv. "/circuits/bahrein.svg")
   const explicit = race.circuit_image_url || race.track_image_url;
   if (explicit) return explicit;
 
-  // 2. Fallback op basis van slug of race_name naar lokale /circuits/*.png (of .svg)
-  const source = `${race.slug ?? ''} ${race.race_name ?? ''}`.toLowerCase();
-
-  const slugMap: Array<[string, string]> = [
-    ['melbourne', '/circuits/melbourne.png'],
-    ['australia', '/circuits/melbourne.png'],
-    ['shanghai', '/circuits/shanghai.png'],
-    ['china', '/circuits/shanghai.png'],
-    ['suzuka', '/circuits/suzuka.png'],
-    ['japan', '/circuits/suzuka.png'],
-    ['bahrain', '/circuits/bahrain.png'],
-    ['sakhir', '/circuits/bahrain.png'],
-    ['jeddah', '/circuits/jeddah.png'],
-    ['saudi', '/circuits/jeddah.png'],
-    ['miami', '/circuits/miami.png'],
-    ['montreal', '/circuits/montreal.png'],
-    ['canada', '/circuits/montreal.png'],
-    ['monaco', '/circuits/monaco.png'],
-    ['barcelona', '/circuits/barcelona.png'],
-    ['catalunya', '/circuits/barcelona.png'],
-    ['madrid', '/circuits/madrid.png'],
-    ['spielberg', '/circuits/spielberg.png'],
-    ['austria', '/circuits/spielberg.png'],
-    ['silverstone', '/circuits/silverstone.png'],
-    ['spa', '/circuits/spa.png'],
-    ['belgium', '/circuits/spa.png'],
-    ['hungaroring', '/circuits/hungaroring.png'],
-    ['budapest', '/circuits/hungaroring.png'],
-    ['zandvoort', '/circuits/zandvoort.png'],
-    ['monza', '/circuits/monza.png'],
-    ['baku', '/circuits/baku.png'],
-    ['azerbaijan', '/circuits/baku.png'],
-    ['singapore', '/circuits/singapore.png'],
-    ['austin', '/circuits/austin.png'],
-    ['americas', '/circuits/austin.png'],
-    ['mexico', '/circuits/mexico.png'],
-    ['interlagos', '/circuits/interlagos.png'],
-    ['brazil', '/circuits/interlagos.png'],
-    ['vegas', '/circuits/vegas.png'],
-    ['lusail', '/circuits/lusail.png'],
-    ['qatar', '/circuits/lusail.png'],
-    ['yas', '/circuits/yas-marina.png'],
-    ['abu-dhabi', '/circuits/yas-marina.png'],
-  ];
-
-  for (const [key, path] of slugMap) {
-    if (source.includes(key)) return path;
+  // 2. Fallback voor testfase: alleen Bahrein/Sakhir koppelen aan /circuits/bahrein.svg
+  const source = `${race.slug ?? ''} ${race.race_name ?? ''} ${race.city_name ?? ''}`.toLowerCase();
+  if (source.includes('bahrain') || source.includes('bahrein') || source.includes('sakhir')) {
+    return '/circuits/bahrein.svg';
   }
 
   return null;
@@ -199,7 +156,7 @@ export default async function NextEventCard() {
             <img
               src={circuitSrc}
               alt={`Circuitschema ${race.race_name}`}
-              className="w-full h-full object-contain grayscale contrast-150 brightness-125 opacity-85 group-hover/card:opacity-100 transition-opacity"
+              className="w-full h-full object-contain grayscale invert contrast-150 opacity-85 group-hover/card:opacity-100 transition-opacity"
             />
           ) : (
             <span className="text-[10px] font-f1 font-black italic uppercase tracking-widest text-slate-500">
