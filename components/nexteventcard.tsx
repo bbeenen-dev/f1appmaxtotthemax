@@ -120,18 +120,18 @@ export default async function NextEventCard() {
   return (
     <Link
       href={`/races/${race.id}`}
-      className="relative p-6 h-full min-h-[160px] flex flex-col justify-between overflow-hidden group/card border border-white/5 rounded-3xl bg-[#161a23]"
+      className="relative p-4 sm:p-5 h-full min-h-[160px] flex flex-col justify-between overflow-hidden group/card border border-white/5 rounded-3xl bg-[#161a23]"
     >
-      {/* Header + groter circuitschema naadloos rechtsboven */}
-      <div className="relative z-10 flex justify-between items-start gap-4 mb-2">
-        <div className="flex flex-col gap-2 min-w-0">
+      {/* Header + groter wit circuitschema naadloos rechtsboven */}
+      <div className="relative z-10 flex justify-between items-start gap-2 mb-1">
+        <div className="flex flex-col gap-1.5 min-w-0">
           <div className="flex items-start gap-2">
             <div className="flex flex-col leading-none">
               <span className={`font-f1 ${isComplete ? 'text-green-500' : 'text-[#e10600]'} uppercase text-sm md:text-base tracking-[0.15em] font-black italic`}>
                 {eventLabel}
               </span>
               {dateRangeLabel && (
-                <span className={`font-f1 ${isComplete ? 'text-green-400/80' : 'text-[#e10600]/80'} uppercase text-xs tracking-[0.15em] font-black italic mt-1`}>
+                <span className={`font-f1 ${isComplete ? 'text-green-400/80' : 'text-[#e10600]/80'} uppercase text-xs tracking-[0.15em] font-black italic mt-0.5`}>
                   {dateRangeLabel}
                 </span>
               )}
@@ -147,7 +147,7 @@ export default async function NextEventCard() {
           </div>
 
           <div>
-            <h2 className="font-f1 text-2xl font-black italic uppercase leading-tight tracking-tight mb-1 group-hover/card:text-[#e10600] transition-colors text-white">
+            <h2 className="font-f1 text-2xl font-black italic uppercase leading-tight tracking-tight mb-0.5 group-hover/card:text-[#e10600] transition-colors text-white">
               {race.race_name}
             </h2>
             <p className="text-slate-200 font-black uppercase text-sm md:text-base tracking-widest italic font-f1">
@@ -156,14 +156,14 @@ export default async function NextEventCard() {
           </div>
         </div>
 
-        {/* Circuitschema naadloos in de achtergrond (groter door gestapelde label/datum) */}
-        <div className="w-36 h-24 sm:w-48 sm:h-28 shrink-0 flex items-center justify-end overflow-hidden pointer-events-none">
+        {/* Circuitschema naadloos in de achtergrond (groter & helderder wit) */}
+        <div className="w-44 h-28 sm:w-56 sm:h-32 shrink-0 flex items-center justify-end overflow-hidden pointer-events-none">
           {circuitSrc ? (
             // eslint-disable-next-line @next/next/no-img-element
             <img
               src={circuitSrc}
               alt={`Circuitschema ${race.race_name}`}
-              className="w-full h-full object-contain grayscale invert contrast-150 brightness-150 mix-blend-screen opacity-30 group-hover/card:opacity-50 transition-opacity duration-300"
+              className="w-full h-full object-contain grayscale invert contrast-200 brightness-[3] mix-blend-screen opacity-75 group-hover/card:opacity-95 transition-opacity duration-300"
             />
           ) : (
             <span className="text-[10px] font-f1 font-black italic uppercase tracking-widest text-slate-500/60">
@@ -173,7 +173,7 @@ export default async function NextEventCard() {
         </div>
       </div>
 
-      <div className="grid grid-cols-5 gap-1 mb-5 relative z-10 border-t border-white/5 pt-4">
+      <div className="grid grid-cols-5 gap-1 mb-3 relative z-10 pt-2">
         <div className="flex flex-col items-center text-center">
           <span className="text-[11px] text-slate-400 uppercase font-black tracking-wider">FP1</span>
           <span className="text-xs text-white font-f1 italic font-bold">{formatSessionTime(race.fp1_start)}</span>
@@ -214,7 +214,7 @@ export default async function NextEventCard() {
       </div>
 
       {/* Compactere voorspellingsbalken onderin */}
-      <div className="flex gap-3 relative z-10">
+      <div className="flex gap-2.5 relative z-10">
         {needsSprint && (
           <div className="flex flex-col gap-1">
             <span className="text-[10px] text-slate-300 uppercase font-black tracking-wider">Sprint</span>
