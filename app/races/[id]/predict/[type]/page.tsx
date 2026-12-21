@@ -1,5 +1,3 @@
-// voorspelpagina met drag and drop
-
 "use client";
 
 import { useState, useEffect, useMemo } from "react";
@@ -11,7 +9,20 @@ interface Driver {
     driver_id: string;
     driver_name: string;
     team_id: string;
-    Order?: number; // <-- Toegevoegd
+    Order?: number;
+    headshot_url?: string | null;
+    team_colour?: string | null;
+    tla?: string | null;
+}
+
+interface OpenF1Driver {
+    driver_number: number;
+    full_name: string;
+    broadcast_name?: string;
+    name_acronym?: string;
+    team_name?: string;
+    team_colour?: string | null;
+    headshot_url?: string | null;
 }
 
 interface RaceData {
@@ -19,6 +30,20 @@ interface RaceData {
     qualifying_start: string | null;
     race_start: string | null;
     [key: string]: any;
+}
+
+function normalizeName(value: string): string {
+    return value
+        .toLowerCase()
+        .replace(/[^a-z0-9\s]/g, " ")
+        .replace(/\s+/g, " ")
+        .trim();
+}
+
+function formatTeamColour(colour?: string | null): string {
+    if (!colour) return "#e10600";
+    const clean = colour.replace(/^#/, "").trim();
+    return clean ? `#${clean}` : "#e10600";
 }
 
 export default function PredictionPage() {
@@ -38,7 +63,6 @@ export default function PredictionPage() {
     const [saving, setSaving] = useState(false);
     const [isPastDeadline, setIsPastDeadline] = useState(false);
 
-    // --- OPTIMALISATIE 1: Stabiele configuratie ---
     const config = useMemo(() => {
         const configMap: Record<string, { title: string; limit: number; table: string; field: string; timeField: string }> = {
             sprint: {
@@ -46,7 +70,7 @@ export default function PredictionPage() {
                 limit: 8,
                 table: "predictions_sprint",
                 field: "top_8_drivers",
-                timeField: "sprint_race_start", 
+                timeField: "sprint_race_start",
             },
             qualy: {
                 title: "Qualifying Top 3",
@@ -66,7 +90,6 @@ export default function PredictionPage() {
         return configMap[type as string] || configMap.race;
     }, [type]);
 
-    // Live deadline check
     useEffect(() => {
         const checkStatus = () => {
             if (race && race[config.timeField]) {
@@ -83,12 +106,10 @@ export default function PredictionPage() {
         return () => clearInterval(timer);
     }, [race, config.timeField]);
 
-    // --- OPTIMALISATIE 2: Data ophalen zonder onnodige re-triggers ---
     useEffect(() => {
         let isMounted = true;
 
         async function fetchData() {
-            // Haal race data op
             const { data: raceData } = await supabase
                 .from("races")
                 .select("*")
@@ -105,16 +126,54 @@ export default function PredictionPage() {
                 }
             }
 
-            // Haal coureurs op, gesorteerd op 'Order'
-            const { data: driversData } = await supabase
-                .from("drivers")
-                .select("driver_id, driver_name, team_id, Order")
-                .eq("active", true)
-                .order("Order", { ascending: true }); // <-- Aangepast naar "Order"
+            const [driversRes, openF1Res] = await Promise.all([
+                supabase
+                    .from("drivers")
+                    .select("driver_id, driver_name, team_id, Order")
+                    .eq("active", true)
+                    .order("Order", { ascending: true }),
+                fetch("https://api.openf1.org/v1/drivers?session_key=latest")
+                    .then((res) => (res.ok ? res.json() : []))
+                    .catch(() => [] as OpenF1Driver[]),
+            ]);
 
-            // Haal bestaande voorspelling op
+            const openF1List: OpenF1Driver[] = Array.isArray(openF1Res) ? openF1Res : [];
+            const byNumber = new Map<string, OpenF1Driver>();
+            const byName = new Map<string, OpenF1Driver>();
+
+            openF1List.forEach((entry) => {
+                if (entry.driver_number != null) {
+                    byNumber.set(String(entry.driver_number), entry);
+                }
+                if (entry.full_name) {
+                    byName.set(normalizeName(entry.full_name), entry);
+                }
+                if (entry.broadcast_name) {
+                    byName.set(normalizeName(entry.broadcast_name), entry);
+                }
+            });
+
+            const enrichedDrivers: Driver[] = (driversRes.data || []).map((d) => {
+                const match =
+                    byNumber.get(String(d.driver_id)) ||
+                    byName.get(normalizeName(d.driver_name)) ||
+                    openF1List.find((entry) => {
+                        const normFull = normalizeName(entry.full_name || "");
+                        const parts = normalizeName(d.driver_name).split(" ");
+                        const lastName = parts[parts.length - 1];
+                        return lastName && normFull.includes(lastName);
+                    });
+
+                return {
+                    ...d,
+                    headshot_url: match?.headshot_url ?? null,
+                    team_colour: match?.team_colour ?? null,
+                    tla: match?.name_acronym ?? null,
+                };
+            });
+
             const { data: { session } } = await supabase.auth.getSession();
-            
+
             if (session?.user && isMounted) {
                 const { data: existingPred } = await supabase
                     .from(config.table)
@@ -123,11 +182,11 @@ export default function PredictionPage() {
                     .eq("user_id", session.user.id)
                     .maybeSingle();
 
-                if (existingPred && driversData) {
+                if (existingPred && enrichedDrivers.length > 0) {
                     const savedIds = existingPred[config.field] as string[];
-                    
+
                     if (savedIds) {
-                        const reordered = [...driversData].sort((a, b) => {
+                        const reordered = [...enrichedDrivers].sort((a, b) => {
                             const indexA = savedIds.indexOf(a.driver_id);
                             const indexB = savedIds.indexOf(b.driver_id);
                             if (indexA !== -1 && indexB !== -1) return indexA - indexB;
@@ -137,11 +196,13 @@ export default function PredictionPage() {
                         });
                         setDrivers(reordered);
                     } else {
-                        setDrivers(driversData);
+                        setDrivers(enrichedDrivers);
                     }
-                } else if (driversData) {
-                    setDrivers(driversData);
+                } else {
+                    setDrivers(enrichedDrivers);
                 }
+            } else if (isMounted) {
+                setDrivers(enrichedDrivers);
             }
 
             if (isMounted) {
@@ -150,7 +211,9 @@ export default function PredictionPage() {
         }
 
         fetchData();
-        return () => { isMounted = false; };
+        return () => {
+            isMounted = false;
+        };
     }, [raceId, config, supabase]);
 
     const onDragEnd = (result: DropResult) => {
@@ -252,16 +315,29 @@ export default function PredictionPage() {
                 <DragDropContext onDragEnd={onDragEnd}>
                     <Droppable droppableId="drivers" isDropDisabled={isPastDeadline}>
                         {(provided) => (
-                            <div {...provided.droppableProps} ref={provided.innerRef} className={`space-y-3 ${isPastDeadline ? 'opacity-60 grayscale-[0.5]' : ''}`}>
+                            <div
+                                {...provided.droppableProps}
+                                ref={provided.innerRef}
+                                className={`space-y-3 ${isPastDeadline ? "opacity-60 grayscale-[0.5]" : ""}`}
+                            >
                                 {drivers.map((driver, index) => {
                                     const isInPointsZone = index < config.limit;
                                     const isLastPointPos = index === config.limit - 1;
+                                    const accentColor = formatTeamColour(driver.team_colour);
+                                    const fallbackCode =
+                                        driver.tla ||
+                                        driver.driver_name
+                                            .split(" ")
+                                            .pop()
+                                            ?.slice(0, 3)
+                                            .toUpperCase() ||
+                                        `#${driver.driver_id}`;
 
                                     return (
                                         <div key={driver.driver_id}>
-                                            <Draggable 
-                                                draggableId={driver.driver_id} 
-                                                index={index} 
+                                            <Draggable
+                                                draggableId={driver.driver_id}
+                                                index={index}
                                                 isDragDisabled={isPastDeadline}
                                             >
                                                 {(provided, snapshot) => (
@@ -269,27 +345,60 @@ export default function PredictionPage() {
                                                         ref={provided.innerRef}
                                                         {...provided.draggableProps}
                                                         {...(isPastDeadline ? {} : provided.dragHandleProps)}
-                                                        className={`relative flex items-center p-4 rounded-xl border transition-all duration-200 ${snapshot.isDragging
+                                                        style={{
+                                                            ...provided.draggableProps.style,
+                                                            borderLeftWidth: "4px",
+                                                            borderLeftColor: accentColor,
+                                                        }}
+                                                        className={`relative flex items-center gap-3 p-3 rounded-xl border transition-all duration-200 ${
+                                                            snapshot.isDragging
                                                                 ? "bg-[#1c222d] border-[#e10600] scale-[1.02] z-50 shadow-2xl"
                                                                 : isInPointsZone
                                                                     ? "bg-[#161a23] border-slate-700/50 shadow-lg"
                                                                     : "bg-[#161a23] border-slate-800/40"
-                                                            }`}
+                                                        }`}
                                                     >
-                                                        <div className={`w-10 font-f1 font-black italic text-xl ${isInPointsZone ? "text-[#e10600]" : "text-slate-700"}`}>
+                                                        <div
+                                                            className={`w-7 text-center font-f1 font-black italic text-lg shrink-0 ${
+                                                                isInPointsZone ? "text-[#e10600]" : "text-slate-700"
+                                                            }`}
+                                                        >
                                                             {index + 1}
                                                         </div>
-                                                        <div className="flex-1">
-                                                            <p className="font-f1 font-black uppercase italic text-base tracking-tight text-white">
+
+                                                        <div className="w-12 h-12 rounded-xl bg-black/30 overflow-hidden shrink-0 flex items-center justify-center border border-white/10">
+                                                            {driver.headshot_url ? (
+                                                                // eslint-disable-next-line @next/next/no-img-element
+                                                                <img
+                                                                    src={driver.headshot_url}
+                                                                    alt={driver.driver_name}
+                                                                    className="w-full h-full object-cover object-top"
+                                                                />
+                                                            ) : (
+                                                                <span className="text-xs font-black italic text-slate-400">
+                                                                    {fallbackCode}
+                                                                </span>
+                                                            )}
+                                                        </div>
+
+                                                        <div className="flex-1 min-w-0">
+                                                            <p className="font-f1 font-black uppercase italic text-base tracking-tight text-white truncate">
                                                                 {driver.driver_name}
                                                             </p>
-                                                            <p className="text-[9px] text-slate-500 font-bold uppercase tracking-widest italic">{driver.team_id}</p>
+                                                            <p className="text-[9px] text-slate-500 font-bold uppercase tracking-widest italic truncate">
+                                                                {driver.team_id}
+                                                            </p>
                                                         </div>
-                                                        
+
                                                         {!isPastDeadline && (
-                                                            <div className="text-slate-700">
+                                                            <div className="text-slate-500 shrink-0">
                                                                 <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 8h16M4 16h16" />
+                                                                    <path
+                                                                        strokeLinecap="round"
+                                                                        strokeLinejoin="round"
+                                                                        strokeWidth={2}
+                                                                        d="M4 8h16M4 16h16"
+                                                                    />
                                                                 </svg>
                                                             </div>
                                                         )}
@@ -298,9 +407,11 @@ export default function PredictionPage() {
                                             </Draggable>
                                             {isLastPointPos && (
                                                 <div className="my-6 flex items-center gap-4">
-                                                    <div className="h-[1px] flex-grow bg-gradient-to-r from-transparent via-[#e10600] to-transparent opacity-50"></div>
-                                                    <span className="text-[8px] font-f1 font-black italic text-[#e10600] uppercase tracking-widest opacity-70">Points Cut-off</span>
-                                                    <div className="h-[1px] flex-grow bg-gradient-to-r from-transparent via-[#e10600] to-transparent opacity-50"></div>
+                                                    <div className="h-[1px] flex-grow bg-gradient-to-r from-transparent via-[#e10600] to-transparent opacity-50" />
+                                                    <span className="text-[8px] font-f1 font-black italic text-[#e10600] uppercase tracking-widest opacity-70">
+                                                        Points Cut-off
+                                                    </span>
+                                                    <div className="h-[1px] flex-grow bg-gradient-to-r from-transparent via-[#e10600] to-transparent opacity-50" />
                                                 </div>
                                             )}
                                         </div>
