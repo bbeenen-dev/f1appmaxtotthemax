@@ -7,6 +7,82 @@ interface Prediction {
   type: 'race' | 'qualy' | 'sprint';
 }
 
+interface RaceRecord {
+  id: number;
+  year: number;
+  round: number | string;
+  slug?: string | null;
+  race_name: string;
+  city_name: string;
+  has_sprint: boolean;
+  fp1_start: string | null;
+  fp2_start: string | null;
+  fp3_start: string | null;
+  qualifying_start: string | null;
+  sprint_race_start: string | null;
+  race_start: string | null;
+  circuit_image_url?: string | null;
+  track_image_url?: string | null;
+  status: string;
+}
+
+function getCircuitImageSrc(race: RaceRecord): string | null {
+  // 1. Gebruik eerst een expliciete URL/pad uit Supabase indien aanwezig
+  const explicit = race.circuit_image_url || race.track_image_url;
+  if (explicit) return explicit;
+
+  // 2. Fallback op basis van slug of race_name naar lokale /circuits/*.png (of .svg)
+  const source = `${race.slug ?? ''} ${race.race_name ?? ''}`.toLowerCase();
+
+  const slugMap: Array<[string, string]> = [
+    ['melbourne', '/circuits/melbourne.png'],
+    ['australia', '/circuits/melbourne.png'],
+    ['shanghai', '/circuits/shanghai.png'],
+    ['china', '/circuits/shanghai.png'],
+    ['suzuka', '/circuits/suzuka.png'],
+    ['japan', '/circuits/suzuka.png'],
+    ['bahrain', '/circuits/bahrain.png'],
+    ['sakhir', '/circuits/bahrain.png'],
+    ['jeddah', '/circuits/jeddah.png'],
+    ['saudi', '/circuits/jeddah.png'],
+    ['miami', '/circuits/miami.png'],
+    ['montreal', '/circuits/montreal.png'],
+    ['canada', '/circuits/montreal.png'],
+    ['monaco', '/circuits/monaco.png'],
+    ['barcelona', '/circuits/barcelona.png'],
+    ['catalunya', '/circuits/barcelona.png'],
+    ['madrid', '/circuits/madrid.png'],
+    ['spielberg', '/circuits/spielberg.png'],
+    ['austria', '/circuits/spielberg.png'],
+    ['silverstone', '/circuits/silverstone.png'],
+    ['spa', '/circuits/spa.png'],
+    ['belgium', '/circuits/spa.png'],
+    ['hungaroring', '/circuits/hungaroring.png'],
+    ['budapest', '/circuits/hungaroring.png'],
+    ['zandvoort', '/circuits/zandvoort.png'],
+    ['monza', '/circuits/monza.png'],
+    ['baku', '/circuits/baku.png'],
+    ['azerbaijan', '/circuits/baku.png'],
+    ['singapore', '/circuits/singapore.png'],
+    ['austin', '/circuits/austin.png'],
+    ['americas', '/circuits/austin.png'],
+    ['mexico', '/circuits/mexico.png'],
+    ['interlagos', '/circuits/interlagos.png'],
+    ['brazil', '/circuits/interlagos.png'],
+    ['vegas', '/circuits/vegas.png'],
+    ['lusail', '/circuits/lusail.png'],
+    ['qatar', '/circuits/lusail.png'],
+    ['yas', '/circuits/yas-marina.png'],
+    ['abu-dhabi', '/circuits/yas-marina.png'],
+  ];
+
+  for (const [key, path] of slugMap) {
+    if (source.includes(key)) return path;
+  }
+
+  return null;
+}
+
 export default async function NextEventCard() {
   await headers();
   const supabase = await createClient();
@@ -22,7 +98,7 @@ export default async function NextEventCard() {
     .eq('status', 'scheduled')
     .order('race_start', { ascending: true })
     .limit(1)
-    .maybeSingle();
+    .maybeSingle<RaceRecord>();
 
   if (!race) {
     return (
@@ -72,7 +148,7 @@ export default async function NextEventCard() {
     return `${day.charAt(0).toUpperCase() + day.slice(1)} ${time}`;
   };
 
-  const formatDateRange = (fp1: string, raceStart: string) => {
+  const formatDateRange = (fp1: string | null, raceStart: string | null) => {
     if (!fp1 || !raceStart) return "";
     const start = new Date(fp1);
     const end = new Date(raceStart);
@@ -80,35 +156,57 @@ export default async function NextEventCard() {
     return `${start.getDate()}-${end.getDate()} ${month}`;
   };
 
-  const eventLabel = new Date(race.race_start) > new Date() ? 'NEXT EVENT' : 'LIVE / RECENT';
+  const eventLabel = race.race_start && new Date(race.race_start) > new Date() ? 'NEXT EVENT' : 'LIVE / RECENT';
   const dateRangeLabel = formatDateRange(race.fp1_start, race.race_start);
+  const circuitSrc = getCircuitImageSrc(race);
 
   return (
     <Link
       href={`/races/${race.id}`}
       className="relative p-6 h-full min-h-[160px] flex flex-col justify-between overflow-hidden group/card border border-white/5 rounded-3xl bg-[#161a23]"
     >
-      <div className="flex justify-between items-start mb-2">
-        <span className={`font-f1 ${isComplete ? 'text-green-500' : 'text-[#e10600]'} uppercase text-sm md:text-base tracking-[0.15em] font-black italic`}>
-          {eventLabel}{dateRangeLabel ? ` | ${dateRangeLabel}` : ''}
-        </span>
+      {/* Header + Circuitschema rechtsboven */}
+      <div className="relative z-10 flex justify-between items-start gap-4 mb-2">
+        <div className="flex flex-col gap-2 min-w-0">
+          <div className="flex items-center gap-2">
+            <span className={`font-f1 ${isComplete ? 'text-green-500' : 'text-[#e10600]'} uppercase text-sm md:text-base tracking-[0.15em] font-black italic`}>
+              {eventLabel}{dateRangeLabel ? ` | ${dateRangeLabel}` : ''}
+            </span>
 
-        {isComplete && (
-          <div className="text-green-500 bg-green-500/10 p-1 rounded-full">
-            <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={4}>
-              <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
-            </svg>
+            {isComplete && (
+              <div className="text-green-500 bg-green-500/10 p-1 rounded-full">
+                <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={4}>
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
+                </svg>
+              </div>
+            )}
           </div>
-        )}
-      </div>
 
-      <div className="relative z-10 mb-4">
-        <h2 className="font-f1 text-2xl font-black italic uppercase leading-tight tracking-tight mb-1 group-hover/card:text-[#e10600] transition-colors text-white">
-          {race.race_name}
-        </h2>
-        <p className="text-slate-200 font-black uppercase text-sm md:text-base tracking-widest italic font-f1">
-          {race.city_name}
-        </p>
+          <div>
+            <h2 className="font-f1 text-2xl font-black italic uppercase leading-tight tracking-tight mb-1 group-hover/card:text-[#e10600] transition-colors text-white">
+              {race.race_name}
+            </h2>
+            <p className="text-slate-200 font-black uppercase text-sm md:text-base tracking-widest italic font-f1">
+              {race.city_name}
+            </p>
+          </div>
+        </div>
+
+        {/* Zwart-wit circuitschema rechtsboven */}
+        <div className="w-28 h-16 sm:w-36 sm:h-20 rounded-2xl bg-black/30 border border-white/10 p-2 shrink-0 flex items-center justify-center overflow-hidden">
+          {circuitSrc ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={circuitSrc}
+              alt={`Circuitschema ${race.race_name}`}
+              className="w-full h-full object-contain grayscale contrast-150 brightness-125 opacity-85 group-hover/card:opacity-100 transition-opacity"
+            />
+          ) : (
+            <span className="text-[10px] font-f1 font-black italic uppercase tracking-widest text-slate-500">
+              {race.slug || `R${race.round}`}
+            </span>
+          )}
+        </div>
       </div>
 
       <div className="grid grid-cols-5 gap-1 mb-6 relative z-10 border-t border-white/5 pt-4">
