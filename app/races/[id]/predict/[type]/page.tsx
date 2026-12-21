@@ -132,7 +132,7 @@ export default function PredictionPage() {
                     .select("driver_id, driver_name, team_id, Order")
                     .eq("active", true)
                     .order("Order", { ascending: true }),
-                fetch("https://api.openf1.org/v1/drivers?session_key=latest")
+                fetch("/api/drivers-meta")
                     .then((res) => (res.ok ? res.json() : []))
                     .catch(() => [] as OpenF1Driver[]),
             ]);
