@@ -101,7 +101,7 @@ export default function HomePage() {
                   className="group relative p-[1px] rounded-3xl overflow-hidden shadow-2xl md:col-span-2"
                 >
                   <div className="absolute inset-0 bg-[conic-gradient(from_180deg_at_0%_50%,#e10600_0deg,#e10600_40deg,transparent_90deg)] opacity-60 group-hover:opacity-100 transition-opacity" />
-                  <div className="relative bg-[#161a23] rounded-[calc(1.5rem-1px)] p-1">
+                  <div className="relative bg-[#161a23] rounded-[calc(1.5rem-1px)] p-1 border-l-4 border-l-slate-200">
                     <Suspense fallback={<div className="h-32 animate-pulse bg-slate-800 rounded-2xl" />}>
                       <NextEventCard />
                     </Suspense>
@@ -119,7 +119,7 @@ export default function HomePage() {
                   <div className="absolute inset-0 bg-[conic-gradient(from_180deg_at_0%_50%,#e10600_0deg,#e10600_40deg,transparent_90deg)] opacity-60 group-hover:opacity-100 transition-opacity" />
                   <Link
                     href={block.href}
-                    className="relative flex items-center justify-between bg-[#161a23] rounded-[calc(1.5rem-1px)] p-6 transition-colors group-hover:bg-[#1c222d] h-full"
+                    className="relative flex items-center justify-between bg-[#161a23] rounded-[calc(1.5rem-1px)] p-6 transition-colors group-hover:bg-[#1c222d] h-full border-l-4 border-l-slate-200"
                   >
                     <div>
                       <span className="text-[9px] font-black italic uppercase tracking-[0.2em] text-[#e10600] block mb-1">
