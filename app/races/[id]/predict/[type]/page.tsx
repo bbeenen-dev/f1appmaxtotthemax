@@ -95,11 +95,13 @@ export default function PredictionPage() {
     const [saving, setSaving] = useState(false);
     const [isPastDeadline, setIsPastDeadline] = useState(false);
 
-    // Carrousel & swipe state
-    const carouselRef = useRef<HTMLDivElement | null>(null);
-    const touchStartXRef = useRef<number | null>(null);
-    const touchStartYRef = useRef<number | null>(null);
+    // Oneindige carrousel state (3 zichtbare slots: prev, current, next)
+    const stageRef = useRef<HTMLDivElement | null>(null);
+    const touchStartRef = useRef<{ x: number; y: number } | null>(null);
+    const swipeAxisRef = useRef<"undecided" | "x" | "y">("undecided");
     const [activeSlide, setActiveSlide] = useState<number>(0);
+    const [dragOffsetX, setDragOffsetX] = useState<number>(0);
+    const [isAnimatingSlide, setIsAnimatingSlide] = useState<boolean>(false);
     const [copyFeedback, setCopyFeedback] = useState<string | null>(null);
 
     // Voorbereide data-states voor toekomstige Supabase-tabellen
@@ -140,58 +142,62 @@ export default function PredictionPage() {
         return map;
     }, [drivers]);
 
-    const goToSlide = (targetIndex: number) => {
-        const wrapped = ((targetIndex % SLIDES.length) + SLIDES.length) % SLIDES.length;
-        setActiveSlide(wrapped);
-        if (carouselRef.current) {
-            carouselRef.current.scrollTo({
-                left: wrapped * carouselRef.current.clientWidth,
-                behavior: "smooth",
-            });
-        }
-    };
+    const prevIndex = (activeSlide - 1 + SLIDES.length) % SLIDES.length;
+    const nextIndex = (activeSlide + 1) % SLIDES.length;
 
-    const handleCarouselScroll = () => {
-        const el = carouselRef.current;
-        if (!el || el.clientWidth === 0) return;
-        const index = Math.round(el.scrollLeft / el.clientWidth);
-        if (index !== activeSlide && index >= 0 && index < SLIDES.length) {
-            setActiveSlide(index);
-        }
+    const commitSlideChange = (direction: -1 | 1) => {
+        const width = stageRef.current?.clientWidth || 360;
+        setIsAnimatingSlide(true);
+        // direction = 1 -> volgende slide (naar links schuiven), -1 -> vorige (naar rechts schuiven)
+        setDragOffsetX(-direction * width);
+
+        window.setTimeout(() => {
+            setIsAnimatingSlide(false);
+            setDragOffsetX(0);
+            setActiveSlide((prev) => (prev + direction + SLIDES.length) % SLIDES.length);
+        }, 220);
     };
 
     const handleTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
+        if (isAnimatingSlide) return;
         const touch = e.touches[0];
-        touchStartXRef.current = touch.clientX;
-        touchStartYRef.current = touch.clientY;
+        touchStartRef.current = { x: touch.clientX, y: touch.clientY };
+        swipeAxisRef.current = "undecided";
     };
 
-    const handleTouchEnd = (e: React.TouchEvent<HTMLDivElement>) => {
-        if (touchStartXRef.current === null || touchStartYRef.current === null) return;
-        const touch = e.changedTouches[0];
-        const dx = touch.clientX - touchStartXRef.current;
-        const dy = touch.clientY - touchStartYRef.current;
+    const handleTouchMove = (e: React.TouchEvent<HTMLDivElement>) => {
+        if (!touchStartRef.current || isAnimatingSlide) return;
+        const touch = e.touches[0];
+        const dx = touch.clientX - touchStartRef.current.x;
+        const dy = touch.clientY - touchStartRef.current.y;
 
-        touchStartXRef.current = null;
-        touchStartYRef.current = null;
-
-        // Alleen reageren op een duidelijke horizontale swipe
-        if (Math.abs(dx) < 60 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
-
-        const el = carouselRef.current;
-        if (!el) return;
-
-        const atEnd = el.scrollLeft + el.clientWidth >= el.scrollWidth - 8;
-        const atStart = el.scrollLeft <= 8;
-
-        // Vanaf laatste slide (FP3) verder naar links vegen -> terug naar Predict
-        if (dx < 0 && (activeSlide === SLIDES.length - 1 || atEnd)) {
-            goToSlide(0);
+        if (swipeAxisRef.current === "undecided") {
+            if (Math.abs(dx) < 12 && Math.abs(dy) < 12) return;
+            swipeAxisRef.current = Math.abs(dx) > Math.abs(dy) * 1.35 ? "x" : "y";
         }
 
-        // Vanaf eerste slide (Predict) naar rechts vegen -> naar FP3
-        if (dx > 0 && (activeSlide === 0 || atStart)) {
-            goToSlide(SLIDES.length - 1);
+        if (swipeAxisRef.current === "x") {
+            setDragOffsetX(dx);
+        }
+    };
+
+    const handleTouchEnd = () => {
+        if (!touchStartRef.current) return;
+        const currentOffset = dragOffsetX;
+        const width = stageRef.current?.clientWidth || 360;
+        const threshold = Math.min(75, width * 0.2);
+
+        touchStartRef.current = null;
+        swipeAxisRef.current = "undecided";
+
+        if (currentOffset <= -threshold) {
+            commitSlideChange(1);
+        } else if (currentOffset >= threshold) {
+            commitSlideChange(-1);
+        } else {
+            setIsAnimatingSlide(true);
+            setDragOffsetX(0);
+            window.setTimeout(() => setIsAnimatingSlide(false), 180);
         }
     };
 
@@ -277,7 +283,6 @@ export default function PredictionPage() {
                 };
             });
 
-            // Voorlopige fallback voor slides 2, 3 en 4 totdat de Supabase-tabellen zijn gekoppeld
             if (isMounted && enrichedDrivers.length > 0) {
                 setQualy22Order(
                     enrichedDrivers.slice(0, 22).map((d, idx) => ({
@@ -363,8 +368,9 @@ export default function PredictionPage() {
 
         setDrivers(reordered);
         setCopyFeedback("Quali-volgorde gekopieerd naar Predict");
-        goToSlide(0);
-        setTimeout(() => setCopyFeedback(null), 2500);
+        setActiveSlide(0);
+        setDragOffsetX(0);
+        window.setTimeout(() => setCopyFeedback(null), 2500);
     };
 
     const handleSave = async () => {
@@ -409,6 +415,278 @@ export default function PredictionPage() {
         setSaving(false);
     };
 
+    const renderSlideContent = (slideIndex: number) => {
+        const key = SLIDES[slideIndex].key;
+
+        if (key === "predict") {
+            return (
+                <div className="px-4 md:px-6 pt-6">
+                    <DragDropContext onDragEnd={onDragEnd}>
+                        <Droppable droppableId="drivers" isDropDisabled={isPastDeadline}>
+                            {(provided) => (
+                                <div
+                                    {...provided.droppableProps}
+                                    ref={provided.innerRef}
+                                    className={`space-y-3 touch-pan-y ${isPastDeadline ? "opacity-60 grayscale-[0.5]" : ""}`}
+                                >
+                                    {drivers.map((driver, index) => {
+                                        const isInPointsZone = index < config.limit;
+                                        const isLastPointPos = index === config.limit - 1;
+                                        const accentColor = formatTeamColour(driver.team_colour);
+                                        const fallbackCode =
+                                            driver.tla ||
+                                            driver.driver_name
+                                                .split(" ")
+                                                .pop()
+                                                ?.slice(0, 3)
+                                                .toUpperCase() ||
+                                            `#${driver.driver_id}`;
+
+                                        return (
+                                            <div key={driver.driver_id}>
+                                                <Draggable
+                                                    draggableId={driver.driver_id}
+                                                    index={index}
+                                                    isDragDisabled={isPastDeadline}
+                                                >
+                                                    {(provided, snapshot) => (
+                                                        <div
+                                                            ref={provided.innerRef}
+                                                            {...provided.draggableProps}
+                                                            {...(isPastDeadline ? {} : provided.dragHandleProps)}
+                                                            style={{
+                                                                ...provided.draggableProps.style,
+                                                                borderLeftWidth: "4px",
+                                                                borderLeftColor: accentColor,
+                                                            }}
+                                                            className={`relative flex items-center gap-3 p-3 rounded-xl border transition-all duration-200 ${
+                                                                snapshot.isDragging
+                                                                    ? "bg-[#1c222d] border-[#e10600] scale-[1.02] z-50 shadow-2xl"
+                                                                    : isInPointsZone
+                                                                        ? "bg-[#161a23] border-slate-700/50 shadow-lg"
+                                                                        : "bg-[#161a23] border-slate-800/40"
+                                                            }`}
+                                                        >
+                                                            <div
+                                                                className={`w-7 text-center font-f1 font-black italic text-lg shrink-0 ${
+                                                                    isInPointsZone ? "text-white" : "text-slate-700"
+                                                                }`}
+                                                            >
+                                                                {index + 1}
+                                                            </div>
+
+                                                            <div className="w-12 h-12 rounded-xl bg-black/30 overflow-hidden shrink-0 flex items-center justify-center border border-white/10">
+                                                                {driver.headshot_url ? (
+                                                                    // eslint-disable-next-line @next/next/no-img-element
+                                                                    <img
+                                                                        src={driver.headshot_url}
+                                                                        alt={driver.driver_name}
+                                                                        className="w-full h-full object-cover object-top"
+                                                                    />
+                                                                ) : (
+                                                                    <span className="text-xs font-black italic text-slate-400">
+                                                                        {fallbackCode}
+                                                                    </span>
+                                                                )}
+                                                            </div>
+
+                                                            <div className="flex-1 min-w-0">
+                                                                <p className="font-f1 font-black uppercase italic text-base tracking-tight text-white truncate">
+                                                                    {driver.driver_name}
+                                                                </p>
+                                                                <p className="text-[9px] text-slate-500 font-bold uppercase tracking-widest italic truncate">
+                                                                    {driver.team_id}
+                                                                </p>
+                                                            </div>
+
+                                                            {!isPastDeadline && (
+                                                                <div className="text-slate-500 shrink-0 touch-none">
+                                                                    <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                                        <path
+                                                                            strokeLinecap="round"
+                                                                            strokeLinejoin="round"
+                                                                            strokeWidth={2}
+                                                                            d="M4 8h16M4 16h16"
+                                                                        />
+                                                                    </svg>
+                                                                </div>
+                                                            )}
+                                                        </div>
+                                                    )}
+                                                </Draggable>
+                                                {isLastPointPos && (
+                                                    <div className="my-6 flex items-center gap-4">
+                                                        <div className="h-[1px] flex-grow bg-gradient-to-r from-transparent via-[#e10600] to-transparent opacity-50" />
+                                                        <span className="text-[8px] font-f1 font-black italic text-[#e10600] uppercase tracking-widest opacity-70">
+                                                            Points Cut-off
+                                                        </span>
+                                                        <div className="h-[1px] flex-grow bg-gradient-to-r from-transparent via-[#e10600] to-transparent opacity-50" />
+                                                    </div>
+                                                )}
+                                            </div>
+                                        );
+                                    })}
+                                    {provided.placeholder}
+                                </div>
+                            )}
+                        </Droppable>
+                    </DragDropContext>
+                </div>
+            );
+        }
+
+        if (key === "history") {
+            return (
+                <div className="px-4 md:px-6 pt-6 space-y-4">
+                    <div className="bg-[#161a23] border border-slate-800 rounded-2xl p-5">
+                        <p className="text-[10px] font-f1 font-black italic uppercase tracking-widest text-[#e10600]">
+                            Circuit Historie
+                        </p>
+                        <h2 className="font-f1 text-xl font-black italic uppercase mt-1">
+                            Laatste 3 Races — {race?.race_name || "Circuit"}
+                        </h2>
+                        <p className="text-xs text-slate-400 mt-2">
+                            Klaar voor koppeling met Supabase (bijv. tabel <code className="text-slate-200">circuit_race_history</code>).
+                        </p>
+                    </div>
+
+                    {circuitHistory.length === 0 ? (
+                        <div className="space-y-3">
+                            {[1, 2, 3].map((edition) => (
+                                <div
+                                    key={edition}
+                                    className="bg-[#161a23]/80 border border-slate-800/70 rounded-xl p-4 flex items-center justify-between"
+                                >
+                                    <div>
+                                        <p className="font-f1 font-black italic uppercase text-sm text-slate-300">
+                                            Editie #{edition}
+                                        </p>
+                                        <p className="text-[11px] text-slate-500 mt-0.5">
+                                            Nog geen Supabase-data gekoppeld
+                                        </p>
+                                    </div>
+                                    <span className="text-[10px] font-f1 italic uppercase text-slate-500">
+                                        Pending
+                                    </span>
+                                </div>
+                            ))}
+                        </div>
+                    ) : (
+                        <div className="space-y-3">
+                            {circuitHistory.slice(0, 3).map((item) => (
+                                <div
+                                    key={item.id}
+                                    className="bg-[#161a23] border border-slate-800 rounded-xl p-4"
+                                >
+                                    <p className="font-f1 font-black italic uppercase text-sm text-white">
+                                        {item.season} — Winnaar: {item.winner_name}
+                                    </p>
+                                    {item.pole_name && (
+                                        <p className="text-xs text-slate-400 mt-1">Pole: {item.pole_name}</p>
+                                    )}
+                                </div>
+                            ))}
+                        </div>
+                    )}
+                </div>
+            );
+        }
+
+        if (key === "qualy22") {
+            return (
+                <div className="px-4 md:px-6 pt-6 space-y-4">
+                    <div className="bg-[#161a23] border border-slate-800 rounded-2xl p-5 flex items-center justify-between gap-3">
+                        <div>
+                            <p className="text-[10px] font-f1 font-black italic uppercase tracking-widest text-[#e10600]">
+                                Grid Referentie
+                            </p>
+                            <h2 className="font-f1 text-xl font-black italic uppercase mt-1">
+                                Qualifying Top 22
+                            </h2>
+                        </div>
+
+                        <button
+                            type="button"
+                            onClick={handleCopyQualyToPrediction}
+                            disabled={isPastDeadline || qualy22Order.length === 0}
+                            className="bg-[#e10600] hover:bg-white hover:text-[#e10600] disabled:opacity-40 text-white font-f1 font-black italic uppercase px-4 py-2.5 rounded-xl text-[10px] tracking-wider transition-colors shrink-0"
+                        >
+                            Kopieer naar Predict
+                        </button>
+                    </div>
+
+                    <div className="space-y-2">
+                        {qualy22Order.map((row) => {
+                            const driver = driverMap.get(row.driver_id);
+                            if (!driver) return null;
+                            return (
+                                <div
+                                    key={`q22-${row.driver_id}`}
+                                    style={{ borderLeftWidth: "3px", borderLeftColor: formatTeamColour(driver.team_colour) }}
+                                    className="flex items-center justify-between bg-[#161a23] border border-slate-800/60 rounded-xl px-3.5 py-2.5"
+                                >
+                                    <div className="flex items-center gap-3 min-w-0">
+                                        <span className="font-f1 font-black italic text-sm text-slate-400 w-6">
+                                            P{row.position}
+                                        </span>
+                                        <span className="font-f1 font-black italic uppercase text-sm text-white truncate">
+                                            {driver.driver_name}
+                                        </span>
+                                    </div>
+                                    <span className="text-[10px] font-f1 uppercase text-slate-500">
+                                        {row.q_time || driver.team_id}
+                                    </span>
+                                </div>
+                            );
+                        })}
+                    </div>
+                </div>
+            );
+        }
+
+        return (
+            <div className="px-4 md:px-6 pt-6 space-y-4">
+                <div className="bg-[#161a23] border border-slate-800 rounded-2xl p-5">
+                    <p className="text-[10px] font-f1 font-black italic uppercase tracking-widest text-[#e10600]">
+                        Vrije Training
+                    </p>
+                    <h2 className="font-f1 text-xl font-black italic uppercase mt-1">
+                        Uitslag FP3
+                    </h2>
+                    <p className="text-xs text-slate-400 mt-2">
+                        Klaar voor koppeling met Supabase (bijv. tabel <code className="text-slate-200">session_results</code> met <code className="text-slate-200">session = &apos;FP3&apos;</code>).
+                    </p>
+                </div>
+
+                <div className="space-y-2">
+                    {fp3Order.map((row) => {
+                        const driver = driverMap.get(row.driver_id);
+                        if (!driver) return null;
+                        return (
+                            <div
+                                key={`fp3-${row.driver_id}`}
+                                style={{ borderLeftWidth: "3px", borderLeftColor: formatTeamColour(driver.team_colour) }}
+                                className="flex items-center justify-between bg-[#161a23] border border-slate-800/60 rounded-xl px-3.5 py-2.5"
+                            >
+                                <div className="flex items-center gap-3 min-w-0">
+                                    <span className="font-f1 font-black italic text-sm text-slate-400 w-6">
+                                        P{row.position}
+                                    </span>
+                                    <span className="font-f1 font-black italic uppercase text-sm text-white truncate">
+                                        {driver.driver_name}
+                                    </span>
+                                </div>
+                                <span className="text-[10px] font-f1 uppercase text-slate-500">
+                                    {row.lap_time || "Nog geen tijd"}
+                                </span>
+                            </div>
+                        );
+                    })}
+                </div>
+            </div>
+        );
+    };
+
     if (loading) {
         return (
             <div className="min-h-screen bg-[#0f111a] flex items-center justify-center font-f1 text-[#e10600] italic animate-pulse">
@@ -434,7 +712,7 @@ export default function PredictionPage() {
                                 Predict <span className="text-[#e10600]">{type}</span>
                             </h1>
                             <p className="text-[10px] text-slate-400 font-f1 italic uppercase tracking-widest mt-1.5">
-                                {SLIDES[activeSlide].label} • {activeSlide + 1}/{SLIDES.length} • Swipe
+                                {SLIDES[activeSlide].label} • {activeSlide + 1}/{SLIDES.length} • Swipe ∞
                             </p>
                             {isPastDeadline && (
                                 <p className="text-[#e10600] font-f1 italic text-[10px] uppercase mt-1 animate-pulse">
@@ -465,271 +743,25 @@ export default function PredictionPage() {
                     )}
                 </div>
 
-                {/* Pure Vinger-Swipe Carrousel met wrap-around */}
+                {/* Oneindige 3-slot swipe-baan */}
                 <div
-                    ref={carouselRef}
-                    onScroll={handleCarouselScroll}
+                    ref={stageRef}
                     onTouchStart={handleTouchStart}
+                    onTouchMove={handleTouchMove}
                     onTouchEnd={handleTouchEnd}
-                    className="flex overflow-x-auto snap-x snap-mandatory scroll-smooth no-scrollbar"
+                    className="relative overflow-hidden"
                 >
-                    {/* SLIDE 1: PREDICT (bestaande drag-and-drop) */}
-                    <section className="w-full flex-shrink-0 snap-start px-4 md:px-6 pt-6">
-                        <DragDropContext onDragEnd={onDragEnd}>
-                            <Droppable droppableId="drivers" isDropDisabled={isPastDeadline}>
-                                {(provided) => (
-                                    <div
-                                        {...provided.droppableProps}
-                                        ref={provided.innerRef}
-                                        className={`space-y-3 touch-pan-y ${isPastDeadline ? "opacity-60 grayscale-[0.5]" : ""}`}
-                                    >
-                                        {drivers.map((driver, index) => {
-                                            const isInPointsZone = index < config.limit;
-                                            const isLastPointPos = index === config.limit - 1;
-                                            const accentColor = formatTeamColour(driver.team_colour);
-                                            const fallbackCode =
-                                                driver.tla ||
-                                                driver.driver_name
-                                                    .split(" ")
-                                                    .pop()
-                                                    ?.slice(0, 3)
-                                                    .toUpperCase() ||
-                                                `#${driver.driver_id}`;
-
-                                            return (
-                                                <div key={driver.driver_id}>
-                                                    <Draggable
-                                                        draggableId={driver.driver_id}
-                                                        index={index}
-                                                        isDragDisabled={isPastDeadline}
-                                                    >
-                                                        {(provided, snapshot) => (
-                                                            <div
-                                                                ref={provided.innerRef}
-                                                                {...provided.draggableProps}
-                                                                {...(isPastDeadline ? {} : provided.dragHandleProps)}
-                                                                style={{
-                                                                    ...provided.draggableProps.style,
-                                                                    borderLeftWidth: "4px",
-                                                                    borderLeftColor: accentColor,
-                                                                }}
-                                                                className={`relative flex items-center gap-3 p-3 rounded-xl border transition-all duration-200 ${
-                                                                    snapshot.isDragging
-                                                                        ? "bg-[#1c222d] border-[#e10600] scale-[1.02] z-50 shadow-2xl"
-                                                                        : isInPointsZone
-                                                                            ? "bg-[#161a23] border-slate-700/50 shadow-lg"
-                                                                            : "bg-[#161a23] border-slate-800/40"
-                                                                }`}
-                                                            >
-                                                                <div
-                                                                    className={`w-7 text-center font-f1 font-black italic text-lg shrink-0 ${
-                                                                        isInPointsZone ? "text-white" : "text-slate-700"
-                                                                    }`}
-                                                                >
-                                                                    {index + 1}
-                                                                </div>
-
-                                                                <div className="w-12 h-12 rounded-xl bg-black/30 overflow-hidden shrink-0 flex items-center justify-center border border-white/10">
-                                                                    {driver.headshot_url ? (
-                                                                        // eslint-disable-next-line @next/next/no-img-element
-                                                                        <img
-                                                                            src={driver.headshot_url}
-                                                                            alt={driver.driver_name}
-                                                                            className="w-full h-full object-cover object-top"
-                                                                        />
-                                                                    ) : (
-                                                                        <span className="text-xs font-black italic text-slate-400">
-                                                                            {fallbackCode}
-                                                                        </span>
-                                                                    )}
-                                                                </div>
-
-                                                                <div className="flex-1 min-w-0">
-                                                                    <p className="font-f1 font-black uppercase italic text-base tracking-tight text-white truncate">
-                                                                        {driver.driver_name}
-                                                                    </p>
-                                                                    <p className="text-[9px] text-slate-500 font-bold uppercase tracking-widest italic truncate">
-                                                                        {driver.team_id}
-                                                                    </p>
-                                                                </div>
-
-                                                                {!isPastDeadline && (
-                                                                    <div className="text-slate-500 shrink-0 touch-none">
-                                                                        <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                                                            <path
-                                                                                strokeLinecap="round"
-                                                                                strokeLinejoin="round"
-                                                                                strokeWidth={2}
-                                                                                d="M4 8h16M4 16h16"
-                                                                            />
-                                                                        </svg>
-                                                                    </div>
-                                                                )}
-                                                            </div>
-                                                        )}
-                                                    </Draggable>
-                                                    {isLastPointPos && (
-                                                        <div className="my-6 flex items-center gap-4">
-                                                            <div className="h-[1px] flex-grow bg-gradient-to-r from-transparent via-[#e10600] to-transparent opacity-50" />
-                                                            <span className="text-[8px] font-f1 font-black italic text-[#e10600] uppercase tracking-widest opacity-70">
-                                                                Points Cut-off
-                                                            </span>
-                                                            <div className="h-[1px] flex-grow bg-gradient-to-r from-transparent via-[#e10600] to-transparent opacity-50" />
-                                                        </div>
-                                                    )}
-                                                </div>
-                                            );
-                                        })}
-                                        {provided.placeholder}
-                                    </div>
-                                )}
-                            </Droppable>
-                        </DragDropContext>
-                    </section>
-
-                    {/* SLIDE 2: STATISTIEKEN LAATSTE 3 RACES */}
-                    <section className="w-full flex-shrink-0 snap-start px-4 md:px-6 pt-6 space-y-4">
-                        <div className="bg-[#161a23] border border-slate-800 rounded-2xl p-5">
-                            <p className="text-[10px] font-f1 font-black italic uppercase tracking-widest text-[#e10600]">
-                                Circuit Historie
-                            </p>
-                            <h2 className="font-f1 text-xl font-black italic uppercase mt-1">
-                                Laatste 3 Races — {race?.race_name || "Circuit"}
-                            </h2>
-                            <p className="text-xs text-slate-400 mt-2">
-                                Klaar voor koppeling met Supabase (bijv. tabel <code className="text-slate-200">circuit_race_history</code>).
-                            </p>
-                        </div>
-
-                        {circuitHistory.length === 0 ? (
-                            <div className="space-y-3">
-                                {[1, 2, 3].map((edition) => (
-                                    <div
-                                        key={edition}
-                                        className="bg-[#161a23]/80 border border-slate-800/70 rounded-xl p-4 flex items-center justify-between"
-                                    >
-                                        <div>
-                                            <p className="font-f1 font-black italic uppercase text-sm text-slate-300">
-                                                Editie #{edition}
-                                            </p>
-                                            <p className="text-[11px] text-slate-500 mt-0.5">
-                                                Nog geen Supabase-data gekoppeld
-                                            </p>
-                                        </div>
-                                        <span className="text-[10px] font-f1 italic uppercase text-slate-500">
-                                            Pending
-                                        </span>
-                                    </div>
-                                ))}
-                            </div>
-                        ) : (
-                            <div className="space-y-3">
-                                {circuitHistory.slice(0, 3).map((item) => (
-                                    <div
-                                        key={item.id}
-                                        className="bg-[#161a23] border border-slate-800 rounded-xl p-4"
-                                    >
-                                        <p className="font-f1 font-black italic uppercase text-sm text-white">
-                                            {item.season} — Winnaar: {item.winner_name}
-                                        </p>
-                                        {item.pole_name && (
-                                            <p className="text-xs text-slate-400 mt-1">Pole: {item.pole_name}</p>
-                                        )}
-                                    </div>
-                                ))}
-                            </div>
-                        )}
-                    </section>
-
-                    {/* SLIDE 3: QUALIFYING TOP 22 + KOPIEERKNOP */}
-                    <section className="w-full flex-shrink-0 snap-start px-4 md:px-6 pt-6 space-y-4">
-                        <div className="bg-[#161a23] border border-slate-800 rounded-2xl p-5 flex items-center justify-between gap-3">
-                            <div>
-                                <p className="text-[10px] font-f1 font-black italic uppercase tracking-widest text-[#e10600]">
-                                    Grid Referentie
-                                </p>
-                                <h2 className="font-f1 text-xl font-black italic uppercase mt-1">
-                                    Qualifying Top 22
-                                </h2>
-                            </div>
-
-                            <button
-                                type="button"
-                                onClick={handleCopyQualyToPrediction}
-                                disabled={isPastDeadline || qualy22Order.length === 0}
-                                className="bg-[#e10600] hover:bg-white hover:text-[#e10600] disabled:opacity-40 text-white font-f1 font-black italic uppercase px-4 py-2.5 rounded-xl text-[10px] tracking-wider transition-colors shrink-0"
-                            >
-                                Kopieer naar Predict
-                            </button>
-                        </div>
-
-                        <div className="space-y-2">
-                            {qualy22Order.map((row) => {
-                                const driver = driverMap.get(row.driver_id);
-                                if (!driver) return null;
-                                return (
-                                    <div
-                                        key={`q22-${row.driver_id}`}
-                                        style={{ borderLeftWidth: "3px", borderLeftColor: formatTeamColour(driver.team_colour) }}
-                                        className="flex items-center justify-between bg-[#161a23] border border-slate-800/60 rounded-xl px-3.5 py-2.5"
-                                    >
-                                        <div className="flex items-center gap-3 min-w-0">
-                                            <span className="font-f1 font-black italic text-sm text-slate-400 w-6">
-                                                P{row.position}
-                                            </span>
-                                            <span className="font-f1 font-black italic uppercase text-sm text-white truncate">
-                                                {driver.driver_name}
-                                            </span>
-                                        </div>
-                                        <span className="text-[10px] font-f1 uppercase text-slate-500">
-                                            {row.q_time || driver.team_id}
-                                        </span>
-                                    </div>
-                                );
-                            })}
-                        </div>
-                    </section>
-
-                    {/* SLIDE 4: FP3 UITSLAG (swipe naar links loopt terug naar slide 1) */}
-                    <section className="w-full flex-shrink-0 snap-start px-4 md:px-6 pt-6 space-y-4">
-                        <div className="bg-[#161a23] border border-slate-800 rounded-2xl p-5">
-                            <p className="text-[10px] font-f1 font-black italic uppercase tracking-widest text-[#e10600]">
-                                Vrije Training
-                            </p>
-                            <h2 className="font-f1 text-xl font-black italic uppercase mt-1">
-                                Uitslag FP3
-                            </h2>
-                            <p className="text-xs text-slate-400 mt-2">
-                                Klaar voor koppeling met Supabase (bijv. tabel <code className="text-slate-200">session_results</code> met <code className="text-slate-200">session = &apos;FP3&apos;</code>).
-                            </p>
-                        </div>
-
-                        <div className="space-y-2">
-                            {fp3Order.map((row) => {
-                                const driver = driverMap.get(row.driver_id);
-                                if (!driver) return null;
-                                return (
-                                    <div
-                                        key={`fp3-${row.driver_id}`}
-                                        style={{ borderLeftWidth: "3px", borderLeftColor: formatTeamColour(driver.team_colour) }}
-                                        className="flex items-center justify-between bg-[#161a23] border border-slate-800/60 rounded-xl px-3.5 py-2.5"
-                                    >
-                                        <div className="flex items-center gap-3 min-w-0">
-                                            <span className="font-f1 font-black italic text-sm text-slate-400 w-6">
-                                                P{row.position}
-                                            </span>
-                                            <span className="font-f1 font-black italic uppercase text-sm text-white truncate">
-                                                {driver.driver_name}
-                                            </span>
-                                        </div>
-                                        <span className="text-[10px] font-f1 uppercase text-slate-500">
-                                            {row.lap_time || "Nog geen tijd"}
-                                        </span>
-                                    </div>
-                                );
-                            })}
-                        </div>
-                    </section>
+                    <div
+                        style={{
+                            transform: `translate3d(calc(-100% + ${dragOffsetX}px), 0, 0)`,
+                            transition: isAnimatingSlide ? "transform 220ms cubic-bezier(0.22, 1, 0.36, 1)" : "none",
+                        }}
+                        className="flex w-full will-change-transform"
+                    >
+                        <div className="w-full flex-shrink-0">{renderSlideContent(prevIndex)}</div>
+                        <div className="w-full flex-shrink-0">{renderSlideContent(activeSlide)}</div>
+                        <div className="w-full flex-shrink-0">{renderSlideContent(nextIndex)}</div>
+                    </div>
                 </div>
 
                 {/* Passieve stippen-indicator onderin (niet klikbaar) */}
