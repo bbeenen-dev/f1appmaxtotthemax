@@ -26,6 +26,8 @@ interface OpenF1Driver {
 }
 
 interface RaceData {
+    id: number;
+    has_sprint?: boolean;
     sprint_race_start: string | null;
     qualifying_start: string | null;
     race_start: string | null;
@@ -35,16 +37,10 @@ interface RaceData {
     [key: string]: any;
 }
 
-interface QualiResultRow {
+interface SessionResultRow {
     position: number;
     driver_id: string;
-    q_time?: string | null;
-}
-
-interface FP3ResultRow {
-    position: number;
-    driver_id: string;
-    lap_time?: string | null;
+    time_text?: string | null;
 }
 
 interface CircuitHistoryRow {
@@ -55,14 +51,61 @@ interface CircuitHistoryRow {
     fastest_lap_name?: string | null;
 }
 
-type SlideKey = "predict" | "history" | "qualy22" | "fp3";
+type SessionType = "FP3" | "SPRINT_QUALY" | "SPRINT" | "QUALY";
 
-const SLIDES: Array<{ key: SlideKey; label: string }> = [
-    { key: "predict", label: "Predict" },
-    { key: "history", label: "Last 3 Races" },
-    { key: "qualy22", label: "Quali Top 22" },
-    { key: "fp3", label: "FP3" },
-];
+type SlideKey =
+    | "predict"
+    | "sprint_qualy"
+    | "sprint_result"
+    | "fp3"
+    | "qualy_result"
+    | "history"
+    | "weather_news";
+
+interface SlideDef {
+    key: SlideKey;
+    label: string;
+}
+
+function buildSlides(typeParam: string | string[] | undefined, hasSprint: boolean): SlideDef[] {
+    const mode = Array.isArray(typeParam) ? typeParam[0] : typeParam;
+
+    if (mode === "sprint") {
+        return [
+            { key: "predict", label: "Predict" },
+            { key: "sprint_qualy", label: "Sprint Qualy" },
+            { key: "history", label: "Historie" },
+            { key: "weather_news", label: "Nieuws & Weer" },
+        ];
+    }
+
+    if (mode === "qualy") {
+        if (hasSprint) {
+            return [
+                { key: "predict", label: "Predict" },
+                { key: "sprint_result", label: "Sprint Uitslag" },
+                { key: "sprint_qualy", label: "Sprint Qualy" },
+                { key: "history", label: "Historie" },
+                { key: "weather_news", label: "Nieuws & Weer" },
+            ];
+        }
+
+        return [
+            { key: "predict", label: "Predict" },
+            { key: "fp3", label: "P3 Uitslag" },
+            { key: "history", label: "Historie" },
+            { key: "weather_news", label: "Nieuws & Weer" },
+        ];
+    }
+
+    // Standaard: race
+    return [
+        { key: "predict", label: "Predict" },
+        { key: "qualy_result", label: "Quali Uitslag" },
+        { key: "history", label: "Historie" },
+        { key: "weather_news", label: "Nieuws & Weer" },
+    ];
+}
 
 function normalizeName(value: string): string {
     return value
@@ -76,6 +119,34 @@ function formatTeamColour(colour?: string | null): string {
     if (!colour) return "#e10600";
     const clean = colour.replace(/^#/, "").trim();
     return clean ? `#${clean}` : "#e10600";
+}
+
+function mapTableRows(
+    rows: any[] | null | undefined,
+    options?: { timeKeys?: string[]; arrayColumn?: string }
+): SessionResultRow[] {
+    if (!Array.isArray(rows) || rows.length === 0) return [];
+
+    const arrayColumn = options?.arrayColumn;
+    if (arrayColumn && Array.isArray(rows[0]?.[arrayColumn])) {
+        const ids = rows[0][arrayColumn] as string[];
+        return ids.map((driverId, idx) => ({
+            position: idx + 1,
+            driver_id: String(driverId),
+            time_text: null,
+        }));
+    }
+
+    const timeKeys = options?.timeKeys ?? ["time_text", "lap_time", "q_time"];
+
+    return rows.map((row, idx) => {
+        const matchedTimeKey = timeKeys.find((key) => row?.[key] != null && row[key] !== "");
+        return {
+            position: row.position ?? idx + 1,
+            driver_id: String(row.driver_id),
+            time_text: matchedTimeKey ? String(row[matchedTimeKey]) : null,
+        };
+    });
 }
 
 export default function PredictionPage() {
@@ -104,10 +175,14 @@ export default function PredictionPage() {
     const [isAnimatingSlide, setIsAnimatingSlide] = useState<boolean>(false);
     const [copyFeedback, setCopyFeedback] = useState<string | null>(null);
 
-    // Voorbereide data-states voor toekomstige Supabase-tabellen
+    // Data per sessietype uit aparte Supabase-tabellen
     const [circuitHistory, setCircuitHistory] = useState<CircuitHistoryRow[]>([]);
-    const [qualy22Order, setQualy22Order] = useState<QualiResultRow[]>([]);
-    const [fp3Order, setFp3Order] = useState<FP3ResultRow[]>([]);
+    const [sessionResults, setSessionResults] = useState<Record<SessionType, SessionResultRow[]>>({
+        FP3: [],
+        SPRINT_QUALY: [],
+        SPRINT: [],
+        QUALY: [],
+    });
 
     const config = useMemo(() => {
         const configMap: Record<string, { title: string; limit: number; table: string; field: string; timeField: string }> = {
@@ -136,25 +211,34 @@ export default function PredictionPage() {
         return configMap[type as string] || configMap.race;
     }, [type]);
 
+    const slides = useMemo(
+        () => buildSlides(type, Boolean(race?.has_sprint)),
+        [type, race?.has_sprint]
+    );
+
+    useEffect(() => {
+        setActiveSlide(0);
+        setDragOffsetX(0);
+    }, [type, raceId, race?.has_sprint]);
+
     const driverMap = useMemo(() => {
         const map = new Map<string, Driver>();
         drivers.forEach((d) => map.set(d.driver_id, d));
         return map;
     }, [drivers]);
 
-    const prevIndex = (activeSlide - 1 + SLIDES.length) % SLIDES.length;
-    const nextIndex = (activeSlide + 1) % SLIDES.length;
+    const prevIndex = (activeSlide - 1 + slides.length) % slides.length;
+    const nextIndex = (activeSlide + 1) % slides.length;
 
     const commitSlideChange = (direction: -1 | 1) => {
         const width = stageRef.current?.clientWidth || 360;
         setIsAnimatingSlide(true);
-        // direction = 1 -> volgende slide (naar links schuiven), -1 -> vorige (naar rechts schuiven)
         setDragOffsetX(-direction * width);
 
         window.setTimeout(() => {
             setIsAnimatingSlide(false);
             setDragOffsetX(0);
-            setActiveSlide((prev) => (prev + direction + SLIDES.length) % SLIDES.length);
+            setActiveSlide((prev) => (prev + direction + slides.length) % slides.length);
         }, 220);
     };
 
@@ -237,7 +321,7 @@ export default function PredictionPage() {
                 }
             }
 
-            const [driversRes, openF1Res] = await Promise.all([
+            const [driversRes, openF1Res, fp3Res, sprintQualyRes, sprintRes, qualyRes] = await Promise.all([
                 supabase
                     .from("drivers")
                     .select("driver_id, driver_name, team_id, Order")
@@ -246,6 +330,26 @@ export default function PredictionPage() {
                 fetch("/api/drivers-meta")
                     .then((res) => (res.ok ? res.json() : []))
                     .catch(() => [] as OpenF1Driver[]),
+                supabase
+                    .from("results_fp3")
+                    .select("*")
+                    .eq("race_id", raceId)
+                    .order("position", { ascending: true }),
+                supabase
+                    .from("results_sprint_qualy")
+                    .select("*")
+                    .eq("race_id", raceId)
+                    .order("position", { ascending: true }),
+                supabase
+                    .from("results_sprint")
+                    .select("*")
+                    .eq("race_id", raceId)
+                    .order("position", { ascending: true }),
+                supabase
+                    .from("results_qualifying")
+                    .select("*")
+                    .eq("race_id", raceId)
+                    .order("position", { ascending: true }),
             ]);
 
             const openF1List: OpenF1Driver[] = Array.isArray(openF1Res) ? openF1Res : [];
@@ -283,21 +387,22 @@ export default function PredictionPage() {
                 };
             });
 
-            if (isMounted && enrichedDrivers.length > 0) {
-                setQualy22Order(
-                    enrichedDrivers.slice(0, 22).map((d, idx) => ({
-                        position: idx + 1,
-                        driver_id: d.driver_id,
-                        q_time: null,
-                    }))
-                );
-                setFp3Order(
-                    enrichedDrivers.slice(0, 22).map((d, idx) => ({
-                        position: idx + 1,
-                        driver_id: d.driver_id,
-                        lap_time: null,
-                    }))
-                );
+            const grouped: Record<SessionType, SessionResultRow[]> = {
+                FP3: fp3Res.error ? [] : mapTableRows(fp3Res.data, { timeKeys: ["lap_time", "time_text"] }),
+                SPRINT_QUALY: sprintQualyRes.error
+                    ? []
+                    : mapTableRows(sprintQualyRes.data, { timeKeys: ["q_time", "time_text"] }),
+                SPRINT: sprintRes.error ? [] : mapTableRows(sprintRes.data, { timeKeys: ["time_text", "gap"] }),
+                QUALY: qualyRes.error
+                    ? []
+                    : mapTableRows(qualyRes.data, {
+                          timeKeys: ["q_time", "time_text"],
+                          arrayColumn: "top_22_drivers",
+                      }),
+            };
+
+            if (isMounted) {
+                setSessionResults(grouped);
                 setCircuitHistory([]);
             }
 
@@ -353,13 +458,13 @@ export default function PredictionPage() {
         setDrivers(items);
     };
 
-    const handleCopyQualyToPrediction = () => {
-        if (isPastDeadline || qualy22Order.length === 0) return;
+    const handleCopyOrderToPrediction = (rows: SessionResultRow[], sourceLabel: string) => {
+        if (isPastDeadline || rows.length === 0) return;
 
-        const qualyIds = qualy22Order.map((row) => row.driver_id);
+        const orderedIds = rows.map((row) => row.driver_id);
         const reordered = [...drivers].sort((a, b) => {
-            const indexA = qualyIds.indexOf(a.driver_id);
-            const indexB = qualyIds.indexOf(b.driver_id);
+            const indexA = orderedIds.indexOf(a.driver_id);
+            const indexB = orderedIds.indexOf(b.driver_id);
             if (indexA !== -1 && indexB !== -1) return indexA - indexB;
             if (indexA !== -1) return -1;
             if (indexB !== -1) return 1;
@@ -367,7 +472,7 @@ export default function PredictionPage() {
         });
 
         setDrivers(reordered);
-        setCopyFeedback("Quali-volgorde gekopieerd naar Predict");
+        setCopyFeedback(`${sourceLabel} gekopieerd naar Predict`);
         setActiveSlide(0);
         setDragOffsetX(0);
         window.setTimeout(() => setCopyFeedback(null), 2500);
@@ -415,8 +520,76 @@ export default function PredictionPage() {
         setSaving(false);
     };
 
+    const renderSessionResultsSlide = (
+        sessionType: SessionType,
+        eyebrow: string,
+        title: string,
+        emptyHint: string
+    ) => {
+        const rows = sessionResults[sessionType];
+
+        return (
+            <div className="px-4 md:px-6 pt-6 space-y-4">
+                <div className="bg-[#161a23] border border-slate-800 rounded-2xl p-5 flex items-center justify-between gap-3">
+                    <div>
+                        <p className="text-[10px] font-f1 font-black italic uppercase tracking-widest text-[#e10600]">
+                            {eyebrow}
+                        </p>
+                        <h2 className="font-f1 text-xl font-black italic uppercase mt-1">
+                            {title}
+                        </h2>
+                    </div>
+
+                    <button
+                        type="button"
+                        onClick={() => handleCopyOrderToPrediction(rows, title)}
+                        disabled={isPastDeadline || rows.length === 0}
+                        className="bg-[#e10600] hover:bg-white hover:text-[#e10600] disabled:opacity-40 text-white font-f1 font-black italic uppercase px-4 py-2.5 rounded-xl text-[10px] tracking-wider transition-colors shrink-0"
+                    >
+                        Kopieer naar Predict
+                    </button>
+                </div>
+
+                {rows.length === 0 ? (
+                    <div className="bg-[#161a23]/80 border border-slate-800/70 rounded-xl p-5 text-center">
+                        <p className="font-f1 font-black italic uppercase text-sm text-slate-300">
+                            Nog geen uitslag beschikbaar
+                        </p>
+                        <p className="text-xs text-slate-500 mt-1">{emptyHint}</p>
+                    </div>
+                ) : (
+                    <div className="space-y-2">
+                        {rows.map((row) => {
+                            const driver = driverMap.get(row.driver_id);
+                            if (!driver) return null;
+                            return (
+                                <div
+                                    key={`${sessionType}-${row.driver_id}`}
+                                    style={{ borderLeftWidth: "3px", borderLeftColor: formatTeamColour(driver.team_colour) }}
+                                    className="flex items-center justify-between bg-[#161a23] border border-slate-800/60 rounded-xl px-3.5 py-2.5"
+                                >
+                                    <div className="flex items-center gap-3 min-w-0">
+                                        <span className="font-f1 font-black italic text-sm text-slate-400 w-7">
+                                            P{row.position}
+                                        </span>
+                                        <span className="font-f1 font-black italic uppercase text-sm text-white truncate">
+                                            {driver.driver_name}
+                                        </span>
+                                    </div>
+                                    <span className="text-[10px] font-f1 uppercase text-slate-500 shrink-0 ml-2">
+                                        {row.time_text || driver.team_id}
+                                    </span>
+                                </div>
+                            );
+                        })}
+                    </div>
+                )}
+            </div>
+        );
+    };
+
     const renderSlideContent = (slideIndex: number) => {
-        const key = SLIDES[slideIndex].key;
+        const key = slides[slideIndex]?.key;
 
         if (key === "predict") {
             return (
@@ -535,6 +708,42 @@ export default function PredictionPage() {
             );
         }
 
+        if (key === "sprint_qualy") {
+            return renderSessionResultsSlide(
+                "SPRINT_QUALY",
+                "Sprint Grid",
+                "Sprint Qualy",
+                "Vul results_sprint_qualy voor deze race."
+            );
+        }
+
+        if (key === "sprint_result") {
+            return renderSessionResultsSlide(
+                "SPRINT",
+                "Sprint Uitslag",
+                "Uitslag Sprintrace",
+                "Vul results_sprint voor deze race."
+            );
+        }
+
+        if (key === "fp3") {
+            return renderSessionResultsSlide(
+                "FP3",
+                "Vrije Training",
+                "Uitslag P3",
+                "Vul results_fp3 voor deze race."
+            );
+        }
+
+        if (key === "qualy_result") {
+            return renderSessionResultsSlide(
+                "QUALY",
+                "Grid Referentie",
+                "Qualifying Top 22",
+                "Vul results_qualifying voor deze race."
+            );
+        }
+
         if (key === "history") {
             return (
                 <div className="px-4 md:px-6 pt-6 space-y-4">
@@ -546,7 +755,7 @@ export default function PredictionPage() {
                             Laatste 3 Races — {race?.race_name || "Circuit"}
                         </h2>
                         <p className="text-xs text-slate-400 mt-2">
-                            Klaar voor koppeling met Supabase (bijv. tabel <code className="text-slate-200">circuit_race_history</code>).
+                            Klaar voor koppeling met jullie bestaande historietabel in Supabase.
                         </p>
                     </div>
 
@@ -562,7 +771,7 @@ export default function PredictionPage() {
                                             Editie #{edition}
                                         </p>
                                         <p className="text-[11px] text-slate-500 mt-0.5">
-                                            Nog geen Supabase-data gekoppeld
+                                            Nog geen historie-query gekoppeld
                                         </p>
                                     </div>
                                     <span className="text-[10px] font-f1 italic uppercase text-slate-500">
@@ -592,96 +801,32 @@ export default function PredictionPage() {
             );
         }
 
-        if (key === "qualy22") {
-            return (
-                <div className="px-4 md:px-6 pt-6 space-y-4">
-                    <div className="bg-[#161a23] border border-slate-800 rounded-2xl p-5 flex items-center justify-between gap-3">
-                        <div>
-                            <p className="text-[10px] font-f1 font-black italic uppercase tracking-widest text-[#e10600]">
-                                Grid Referentie
-                            </p>
-                            <h2 className="font-f1 text-xl font-black italic uppercase mt-1">
-                                Qualifying Top 22
-                            </h2>
-                        </div>
-
-                        <button
-                            type="button"
-                            onClick={handleCopyQualyToPrediction}
-                            disabled={isPastDeadline || qualy22Order.length === 0}
-                            className="bg-[#e10600] hover:bg-white hover:text-[#e10600] disabled:opacity-40 text-white font-f1 font-black italic uppercase px-4 py-2.5 rounded-xl text-[10px] tracking-wider transition-colors shrink-0"
-                        >
-                            Kopieer naar Predict
-                        </button>
-                    </div>
-
-                    <div className="space-y-2">
-                        {qualy22Order.map((row) => {
-                            const driver = driverMap.get(row.driver_id);
-                            if (!driver) return null;
-                            return (
-                                <div
-                                    key={`q22-${row.driver_id}`}
-                                    style={{ borderLeftWidth: "3px", borderLeftColor: formatTeamColour(driver.team_colour) }}
-                                    className="flex items-center justify-between bg-[#161a23] border border-slate-800/60 rounded-xl px-3.5 py-2.5"
-                                >
-                                    <div className="flex items-center gap-3 min-w-0">
-                                        <span className="font-f1 font-black italic text-sm text-slate-400 w-6">
-                                            P{row.position}
-                                        </span>
-                                        <span className="font-f1 font-black italic uppercase text-sm text-white truncate">
-                                            {driver.driver_name}
-                                        </span>
-                                    </div>
-                                    <span className="text-[10px] font-f1 uppercase text-slate-500">
-                                        {row.q_time || driver.team_id}
-                                    </span>
-                                </div>
-                            );
-                        })}
-                    </div>
-                </div>
-            );
-        }
-
+        // Slide: weather_news
         return (
             <div className="px-4 md:px-6 pt-6 space-y-4">
                 <div className="bg-[#161a23] border border-slate-800 rounded-2xl p-5">
                     <p className="text-[10px] font-f1 font-black italic uppercase tracking-widest text-[#e10600]">
-                        Vrije Training
+                        Weer & Nieuws
                     </p>
                     <h2 className="font-f1 text-xl font-black italic uppercase mt-1">
-                        Uitslag FP3
+                        {race?.city_name || race?.race_name || "Circuit"} — Actueel & Voorspelling
                     </h2>
                     <p className="text-xs text-slate-400 mt-2">
-                        Klaar voor koppeling met Supabase (bijv. tabel <code className="text-slate-200">session_results</code> met <code className="text-slate-200">session = &apos;FP3&apos;</code>).
+                        Placeholder voor je weer-API (actueel + weekendvoorspelling) en het laatste F1-nieuws.
                     </p>
                 </div>
 
-                <div className="space-y-2">
-                    {fp3Order.map((row) => {
-                        const driver = driverMap.get(row.driver_id);
-                        if (!driver) return null;
-                        return (
-                            <div
-                                key={`fp3-${row.driver_id}`}
-                                style={{ borderLeftWidth: "3px", borderLeftColor: formatTeamColour(driver.team_colour) }}
-                                className="flex items-center justify-between bg-[#161a23] border border-slate-800/60 rounded-xl px-3.5 py-2.5"
-                            >
-                                <div className="flex items-center gap-3 min-w-0">
-                                    <span className="font-f1 font-black italic text-sm text-slate-400 w-6">
-                                        P{row.position}
-                                    </span>
-                                    <span className="font-f1 font-black italic uppercase text-sm text-white truncate">
-                                        {driver.driver_name}
-                                    </span>
-                                </div>
-                                <span className="text-[10px] font-f1 uppercase text-slate-500">
-                                    {row.lap_time || "Nog geen tijd"}
-                                </span>
-                            </div>
-                        );
-                    })}
+                <div className="grid grid-cols-2 gap-3">
+                    <div className="bg-[#161a23]/80 border border-slate-800/70 rounded-xl p-4">
+                        <p className="text-[10px] font-f1 uppercase tracking-widest text-slate-500">Actueel</p>
+                        <p className="font-f1 text-lg font-black italic text-slate-300 mt-1">— °C</p>
+                        <p className="text-[11px] text-slate-500 mt-0.5">Koppeling nog te maken</p>
+                    </div>
+                    <div className="bg-[#161a23]/80 border border-slate-800/70 rounded-xl p-4">
+                        <p className="text-[10px] font-f1 uppercase tracking-widest text-slate-500">Regenkans</p>
+                        <p className="font-f1 text-lg font-black italic text-slate-300 mt-1">— %</p>
+                        <p className="text-[11px] text-slate-500 mt-0.5">Koppeling nog te maken</p>
+                    </div>
                 </div>
             </div>
         );
@@ -712,7 +857,7 @@ export default function PredictionPage() {
                                 Predict <span className="text-[#e10600]">{type}</span>
                             </h1>
                             <p className="text-[10px] text-slate-400 font-f1 italic uppercase tracking-widest mt-1.5">
-                                {SLIDES[activeSlide].label} • {activeSlide + 1}/{SLIDES.length} • Swipe ∞
+                                {slides[activeSlide]?.label} • {activeSlide + 1}/{slides.length} • Swipe ∞
                             </p>
                             {isPastDeadline && (
                                 <p className="text-[#e10600] font-f1 italic text-[10px] uppercase mt-1 animate-pulse">
@@ -766,7 +911,7 @@ export default function PredictionPage() {
 
                 {/* Passieve stippen-indicator onderin (niet klikbaar) */}
                 <div className="flex items-center justify-center gap-2 mt-6 pointer-events-none" aria-hidden="true">
-                    {SLIDES.map((slide, idx) => (
+                    {slides.map((slide, idx) => (
                         <div
                             key={slide.key}
                             className={`h-2 rounded-full transition-all ${
