@@ -57,11 +57,11 @@ interface CircuitHistoryRow {
 
 type SlideKey = "predict" | "history" | "qualy22" | "fp3";
 
-const SLIDES: Array<{ key: SlideKey; label: string; short: string }> = [
-    { key: "predict", label: "Predict", short: "01" },
-    { key: "history", label: "Last 3 Races", short: "02" },
-    { key: "qualy22", label: "Quali Top 22", short: "03" },
-    { key: "fp3", label: "FP3", short: "04" },
+const SLIDES: Array<{ key: SlideKey; label: string }> = [
+    { key: "predict", label: "Predict" },
+    { key: "history", label: "Last 3 Races" },
+    { key: "qualy22", label: "Quali Top 22" },
+    { key: "fp3", label: "FP3" },
 ];
 
 function normalizeName(value: string): string {
@@ -95,8 +95,10 @@ export default function PredictionPage() {
     const [saving, setSaving] = useState(false);
     const [isPastDeadline, setIsPastDeadline] = useState(false);
 
-    // Carrousel state
+    // Carrousel & swipe state
     const carouselRef = useRef<HTMLDivElement | null>(null);
+    const touchStartXRef = useRef<number | null>(null);
+    const touchStartYRef = useRef<number | null>(null);
     const [activeSlide, setActiveSlide] = useState<number>(0);
     const [copyFeedback, setCopyFeedback] = useState<string | null>(null);
 
@@ -155,6 +157,41 @@ export default function PredictionPage() {
         const index = Math.round(el.scrollLeft / el.clientWidth);
         if (index !== activeSlide && index >= 0 && index < SLIDES.length) {
             setActiveSlide(index);
+        }
+    };
+
+    const handleTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
+        const touch = e.touches[0];
+        touchStartXRef.current = touch.clientX;
+        touchStartYRef.current = touch.clientY;
+    };
+
+    const handleTouchEnd = (e: React.TouchEvent<HTMLDivElement>) => {
+        if (touchStartXRef.current === null || touchStartYRef.current === null) return;
+        const touch = e.changedTouches[0];
+        const dx = touch.clientX - touchStartXRef.current;
+        const dy = touch.clientY - touchStartYRef.current;
+
+        touchStartXRef.current = null;
+        touchStartYRef.current = null;
+
+        // Alleen reageren op een duidelijke horizontale swipe
+        if (Math.abs(dx) < 60 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
+
+        const el = carouselRef.current;
+        if (!el) return;
+
+        const atEnd = el.scrollLeft + el.clientWidth >= el.scrollWidth - 8;
+        const atStart = el.scrollLeft <= 8;
+
+        // Vanaf laatste slide (FP3) verder naar links vegen -> terug naar Predict
+        if (dx < 0 && (activeSlide === SLIDES.length - 1 || atEnd)) {
+            goToSlide(0);
+        }
+
+        // Vanaf eerste slide (Predict) naar rechts vegen -> naar FP3
+        if (dx > 0 && (activeSlide === 0 || atStart)) {
+            goToSlide(SLIDES.length - 1);
         }
     };
 
@@ -383,9 +420,9 @@ export default function PredictionPage() {
     return (
         <div className="min-h-screen bg-[#0f111a] text-white pb-32">
             <div className="max-w-xl mx-auto">
-                {/* Sticky Header + Slide Tabs */}
+                {/* Sticky Header zonder tab-knoppen */}
                 <div className="sticky top-0 z-[100] bg-[#0f111a]/95 backdrop-blur-md pt-4 pb-4 px-4 md:px-6 border-b border-slate-800">
-                    <div className="flex items-center justify-between gap-4 mb-3">
+                    <div className="flex items-center justify-between gap-4">
                         <header>
                             <button
                                 onClick={() => router.back()}
@@ -396,8 +433,11 @@ export default function PredictionPage() {
                             <h1 className="font-f1 text-2xl font-black italic uppercase tracking-tighter leading-none">
                                 Predict <span className="text-[#e10600]">{type}</span>
                             </h1>
+                            <p className="text-[10px] text-slate-400 font-f1 italic uppercase tracking-widest mt-1.5">
+                                {SLIDES[activeSlide].label} • {activeSlide + 1}/{SLIDES.length} • Swipe
+                            </p>
                             {isPastDeadline && (
-                                <p className="text-[#e10600] font-f1 italic text-[10px] uppercase mt-1.5 animate-pulse">
+                                <p className="text-[#e10600] font-f1 italic text-[10px] uppercase mt-1 animate-pulse">
                                     🔒 Sessie gestart - Gesloten
                                 </p>
                             )}
@@ -418,27 +458,6 @@ export default function PredictionPage() {
                         )}
                     </div>
 
-                    {/* Carrousel navigatiebalk */}
-                    <div className="grid grid-cols-4 gap-1.5 bg-[#161a23] p-1 rounded-xl border border-slate-800/80">
-                        {SLIDES.map((slide, idx) => {
-                            const isActive = activeSlide === idx;
-                            return (
-                                <button
-                                    key={slide.key}
-                                    type="button"
-                                    onClick={() => goToSlide(idx)}
-                                    className={`py-2 px-1.5 rounded-lg text-[10px] font-f1 font-black italic uppercase tracking-wider transition-all truncate ${
-                                        isActive
-                                            ? "bg-[#e10600] text-white shadow"
-                                            : "text-slate-400 hover:text-white"
-                                    }`}
-                                >
-                                    {slide.label}
-                                </button>
-                            );
-                        })}
-                    </div>
-
                     {copyFeedback && (
                         <p className="text-emerald-400 font-f1 italic text-[10px] uppercase mt-2 tracking-wider">
                             ✓ {copyFeedback}
@@ -446,10 +465,12 @@ export default function PredictionPage() {
                     )}
                 </div>
 
-                {/* Horizontale Swipe Carrousel */}
+                {/* Pure Vinger-Swipe Carrousel met wrap-around */}
                 <div
                     ref={carouselRef}
                     onScroll={handleCarouselScroll}
+                    onTouchStart={handleTouchStart}
+                    onTouchEnd={handleTouchEnd}
                     className="flex overflow-x-auto snap-x snap-mandatory scroll-smooth no-scrollbar"
                 >
                     {/* SLIDE 1: PREDICT (bestaande drag-and-drop) */}
@@ -618,23 +639,6 @@ export default function PredictionPage() {
                                 ))}
                             </div>
                         )}
-
-                        <div className="flex justify-between pt-2">
-                            <button
-                                type="button"
-                                onClick={() => goToSlide(0)}
-                                className="text-xs font-f1 italic uppercase text-slate-400 hover:text-white"
-                            >
-                                ← Predict
-                            </button>
-                            <button
-                                type="button"
-                                onClick={() => goToSlide(2)}
-                                className="text-xs font-f1 italic uppercase text-[#e10600] hover:text-white"
-                            >
-                                Quali Top 22 →
-                            </button>
-                        </div>
                     </section>
 
                     {/* SLIDE 3: QUALIFYING TOP 22 + KOPIEERKNOP */}
@@ -684,26 +688,9 @@ export default function PredictionPage() {
                                 );
                             })}
                         </div>
-
-                        <div className="flex justify-between pt-2">
-                            <button
-                                type="button"
-                                onClick={() => goToSlide(1)}
-                                className="text-xs font-f1 italic uppercase text-slate-400 hover:text-white"
-                            >
-                                ← Last 3 Races
-                            </button>
-                            <button
-                                type="button"
-                                onClick={() => goToSlide(3)}
-                                className="text-xs font-f1 italic uppercase text-[#e10600] hover:text-white"
-                            >
-                                FP3 →
-                            </button>
-                        </div>
                     </section>
 
-                    {/* SLIDE 4: FP3 UITSLAG (LOOP TERUG NAAR SLIDE 1) */}
+                    {/* SLIDE 4: FP3 UITSLAG (swipe naar links loopt terug naar slide 1) */}
                     <section className="w-full flex-shrink-0 snap-start px-4 md:px-6 pt-6 space-y-4">
                         <div className="bg-[#161a23] border border-slate-800 rounded-2xl p-5">
                             <p className="text-[10px] font-f1 font-black italic uppercase tracking-widest text-[#e10600]">
@@ -742,34 +729,14 @@ export default function PredictionPage() {
                                 );
                             })}
                         </div>
-
-                        <div className="flex justify-between pt-2">
-                            <button
-                                type="button"
-                                onClick={() => goToSlide(2)}
-                                className="text-xs font-f1 italic uppercase text-slate-400 hover:text-white"
-                            >
-                                ← Quali Top 22
-                            </button>
-                            <button
-                                type="button"
-                                onClick={() => goToSlide(0)}
-                                className="text-xs font-f1 font-black italic uppercase text-[#e10600] hover:text-white"
-                            >
-                                Terug naar Predict ↻
-                            </button>
-                        </div>
                     </section>
                 </div>
 
-                {/* Dots indicator onderin */}
-                <div className="flex items-center justify-center gap-2 mt-6">
+                {/* Passieve stippen-indicator onderin (niet klikbaar) */}
+                <div className="flex items-center justify-center gap-2 mt-6 pointer-events-none" aria-hidden="true">
                     {SLIDES.map((slide, idx) => (
-                        <button
+                        <div
                             key={slide.key}
-                            type="button"
-                            aria-label={slide.label}
-                            onClick={() => goToSlide(idx)}
                             className={`h-2 rounded-full transition-all ${
                                 activeSlide === idx ? "w-6 bg-[#e10600]" : "w-2 bg-slate-700"
                             }`}
