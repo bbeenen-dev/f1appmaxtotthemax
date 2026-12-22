@@ -336,7 +336,7 @@ export default function PredictionPage() {
                     .eq("race_id", raceId)
                     .order("position", { ascending: true }),
                 supabase
-                    .from("results_sprint_qualy")
+                    .from("results_sprint_qualifying")
                     .select("*")
                     .eq("race_id", raceId)
                     .order("position", { ascending: true }),
@@ -713,7 +713,7 @@ export default function PredictionPage() {
                 "SPRINT_QUALY",
                 "Sprint Grid",
                 "Sprint Qualy",
-                "Vul results_sprint_qualy voor deze race."
+                "Vul results_sprint_qualifying voor deze race."
             );
         }
 
