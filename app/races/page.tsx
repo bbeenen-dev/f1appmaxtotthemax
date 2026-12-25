@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useEffect, useRef, useState } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { createBrowserClient } from '@supabase/ssr';
 import Link from 'next/link';
@@ -9,6 +9,7 @@ interface Race {
   id: number;
   round: number;
   year: number;
+  slug?: string | null;
   race_name: string;
   city_name: string;
   race_start: string;
@@ -17,6 +18,8 @@ interface Race {
   fp3_start: string;
   qualifying_start: string;
   sprint_race_start?: string;
+  circuit_image_url?: string | null;
+  track_image_url?: string | null;
   has_sprint: boolean;
   status: string;
 }
@@ -24,6 +27,18 @@ interface Race {
 interface Prediction {
   race_id: number;
   type: 'race' | 'qualy' | 'sprint';
+}
+
+function getCircuitImageSrc(race: Race): string | null {
+  const explicit = race.circuit_image_url || race.track_image_url;
+  if (explicit) return explicit;
+
+  const source = `${race.slug ?? ''} ${race.race_name ?? ''} ${race.city_name ?? ''}`.toLowerCase();
+  if (source.includes('bahrain') || source.includes('bahrein') || source.includes('sakhir')) {
+    return '/circuits/bahrain.svg';
+  }
+
+  return null;
 }
 
 function CalendarPageContent() {
@@ -35,7 +50,6 @@ function CalendarPageContent() {
   const [races, setRaces] = useState<Race[]>([]);
   const [predictions, setPredictions] = useState<Prediction[]>([]);
   const [loading, setLoading] = useState(true);
-  const scrollContainerRef = useRef<HTMLDivElement>(null);
 
   const supabase = createBrowserClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -104,7 +118,7 @@ function CalendarPageContent() {
     return () => {
       isCancelled = true;
     };
-  }, [selectedYear]);
+  }, [selectedYear, supabase]);
 
   useEffect(() => {
     if (!loading && races.length > 0) {
@@ -169,7 +183,7 @@ function CalendarPageContent() {
       </header>
 
       <main className="flex-1 p-6 md:p-12 pb-32">
-        <div className="max-w-5xl mx-auto grid gap-6 md:grid-cols-2 lg:grid-cols-3">
+        <div className="max-w-5xl mx-auto grid gap-6 md:grid-cols-2">
           {races.map((race: Race) => {
             const preds = predictions.filter((p) => p.race_id === race.id);
             const hasQualy = preds.some((p) => p.type === 'qualy');
@@ -177,6 +191,8 @@ function CalendarPageContent() {
             const hasSprint = preds.some((p) => p.type === 'sprint');
             const needsSprint = race.has_sprint;
             const isComplete = needsSprint ? (hasQualy && hasRace && hasSprint) : (hasQualy && hasRace);
+            const dateRangeLabel = formatDateRange(race.fp1_start, race.race_start);
+            const circuitSrc = getCircuitImageSrc(race);
 
             return (
               <Link
@@ -191,96 +207,121 @@ function CalendarPageContent() {
                     : 'bg-[conic-gradient(from_180deg_at_0%_50%,#e10600_0deg,#e10600_40deg,transparent_90deg)] opacity-40 group-hover:opacity-100'
                 }`} />
 
-                <div className="relative bg-[#161a23] rounded-[calc(1.5rem-1px)] p-6 h-full flex flex-col transition-colors group-hover:bg-[#1c222d]">
-                  <div className="flex justify-between items-start mb-4">
-                    <span className={`font-f1 ${isComplete ? 'text-green-500' : 'text-slate-500'} uppercase text-[10px] tracking-widest leading-none`}>
-                      Round {race.round}
-                    </span>
-                    {isComplete && (
-                      <div className="bg-green-500/20 text-green-500 p-1 rounded-full">
-                        <svg xmlns="http://www.w3.org/2000/svg" className="h-3 w-3" viewBox="0 0 20 20" fill="currentColor">
-                          <path fillRule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clipRule="evenodd" />
-                        </svg>
+                <div className="relative bg-[#161a23] rounded-[calc(1.5rem-1px)] p-4 sm:p-5 h-full flex flex-col justify-between transition-colors group-hover:bg-[#1c222d] overflow-hidden">
+                  {/* Header met gestapelde Round + Datum links en circuitschema rechts */}
+                  <div className="relative z-10 flex justify-between items-start gap-2 mb-1">
+                    <div className="flex flex-col gap-1.5 min-w-0">
+                      <div className="flex items-start gap-2">
+                        <div className="flex flex-col leading-none">
+                          <span className={`font-f1 ${isComplete ? 'text-green-500' : 'text-[#e10600]'} uppercase text-xs md:text-sm tracking-[0.15em] font-black italic`}>
+                            ROUND {race.round}
+                          </span>
+                          {dateRangeLabel && (
+                            <span className={`font-f1 ${isComplete ? 'text-green-400/80' : 'text-slate-400'} uppercase text-[11px] tracking-[0.15em] font-black italic mt-0.5`}>
+                              {dateRangeLabel}
+                            </span>
+                          )}
+                        </div>
+
+                        {isComplete && (
+                          <div className="bg-green-500/20 text-green-500 p-1 rounded-full shrink-0">
+                            <svg xmlns="http://www.w3.org/2000/svg" className="h-3 w-3" viewBox="0 0 20 20" fill="currentColor">
+                              <path fillRule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clipRule="evenodd" />
+                            </svg>
+                          </div>
+                        )}
                       </div>
-                    )}
+
+                      <div>
+                        <h2 className="font-f1 text-2xl font-black italic uppercase leading-tight tracking-tight mb-0.5 text-white group-hover:text-[#e10600] transition-colors">
+                          {race.race_name}
+                        </h2>
+                        <p className="text-slate-200 font-f1 font-black uppercase text-sm tracking-widest italic">
+                          {race.city_name}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="w-40 h-24 sm:w-48 sm:h-28 shrink-0 flex items-center justify-end overflow-hidden pointer-events-none">
+                      {circuitSrc ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img
+                          src={circuitSrc}
+                          alt={`Circuitschema ${race.race_name}`}
+                          className="w-full h-full object-contain opacity-80 group-hover:opacity-100 transition-opacity duration-300"
+                        />
+                      ) : (
+                        <span className="text-[10px] font-f1 font-black italic uppercase tracking-widest text-slate-500/60">
+                          {race.slug || `R${race.round}`}
+                        </span>
+                      )}
+                    </div>
                   </div>
 
-                  <h2 className="font-f1 text-2xl font-black italic uppercase mb-1 leading-tight tracking-tight text-white group-hover:text-[#e10600] transition-colors">
-                    {race.race_name}
-                  </h2>
-
-                  <div className="flex items-center gap-2 mb-4">
-                    <p className="text-slate-400 font-f1 font-black uppercase text-xs tracking-wider italic">
-                      {race.city_name}
-                    </p>
-                    <span className="text-slate-700 text-xs">•</span>
-                    <p className="text-slate-400 font-f1 text-[10px] font-bold uppercase tracking-widest italic">
-                      {formatDateRange(race.fp1_start, race.race_start)}
-                    </p>
-                  </div>
-
-                  <div className="grid grid-cols-5 gap-1 mb-8 pt-4 border-t border-white/5">
-                    <div className="flex flex-col">
-                      <span className="text-[7px] text-slate-500 uppercase font-black">FP1</span>
+                  {/* Sessietijden zonder horizontale scheidingslijn */}
+                  <div className="grid grid-cols-5 gap-1 mb-3 pt-2 relative z-10">
+                    <div className="flex flex-col items-center text-center">
+                      <span className="text-[10px] text-slate-400 uppercase font-black tracking-wider">FP1</span>
                       <span className="text-xs text-white font-f1 italic font-bold">{formatSessionTime(race.fp1_start)}</span>
                     </div>
 
                     {race.has_sprint ? (
                       <>
-                        <div className="flex flex-col">
-                          <span className="text-[7px] text-orange-500 uppercase font-black">SQ</span>
+                        <div className="flex flex-col items-center text-center">
+                          <span className="text-[10px] text-orange-500 uppercase font-black tracking-wider">SQ</span>
                           <span className="text-xs text-white font-f1 italic font-bold">{formatSessionTime(race.fp2_start)}</span>
                         </div>
-                        <div className="flex flex-col">
-                          <span className="text-[7px] text-orange-500 uppercase font-black">Sprint</span>
+                        <div className="flex flex-col items-center text-center">
+                          <span className="text-[10px] text-orange-500 uppercase font-black tracking-wider">Sprint</span>
                           <span className="text-xs text-white font-f1 italic font-bold">{formatSessionTime(race.sprint_race_start || null)}</span>
                         </div>
                       </>
                     ) : (
                       <>
-                        <div className="flex flex-col">
-                          <span className="text-[7px] text-slate-500 uppercase font-black">FP2</span>
+                        <div className="flex flex-col items-center text-center">
+                          <span className="text-[10px] text-slate-400 uppercase font-black tracking-wider">FP2</span>
                           <span className="text-xs text-white font-f1 italic font-bold">{formatSessionTime(race.fp2_start)}</span>
                         </div>
-                        <div className="flex flex-col">
-                          <span className="text-[7px] text-slate-500 uppercase font-black">FP3</span>
+                        <div className="flex flex-col items-center text-center">
+                          <span className="text-[10px] text-slate-400 uppercase font-black tracking-wider">FP3</span>
                           <span className="text-xs text-white font-f1 italic font-bold">{formatSessionTime(race.fp3_start)}</span>
                         </div>
                       </>
                     )}
 
-                    <div className="flex flex-col">
-                      <span className="text-[7px] text-[#e10600] uppercase font-black">Qualy</span>
+                    <div className="flex flex-col items-center text-center">
+                      <span className="text-[10px] text-[#e10600] uppercase font-black tracking-wider">Qualy</span>
                       <span className="text-xs text-white font-f1 italic font-bold">{formatSessionTime(race.qualifying_start)}</span>
                     </div>
-                    <div className="flex flex-col">
-                      <span className="text-[7px] text-[#e10600] uppercase font-black">Race</span>
+                    <div className="flex flex-col items-center text-center">
+                      <span className="text-[10px] text-[#e10600] uppercase font-black tracking-wider">Race</span>
                       <span className="text-xs text-white font-f1 italic font-bold">{formatSessionTime(race.race_start)}</span>
                     </div>
                   </div>
 
-                  <div className="flex gap-3 mt-auto relative z-10">
-                    <div className="flex flex-col gap-1">
-                      <span className="text-[7px] text-slate-600 uppercase font-black tracking-tighter">Qualy</span>
-                      <div className={`h-1.5 w-10 rounded-full transition-all duration-500 ${hasQualy ? 'bg-green-500 shadow-[0_0_8px_rgba(34,197,94,0.3)]' : 'bg-slate-800'}`} />
-                    </div>
+                  {/* Compacte voorspellingsbalken onderin */}
+                  <div className="flex gap-2.5 mt-auto relative z-10">
                     {needsSprint && (
                       <div className="flex flex-col gap-1">
-                        <span className="text-[7px] text-slate-600 uppercase font-black tracking-tighter">Sprint</span>
-                        <div className={`h-1.5 w-10 rounded-full transition-all duration-500 ${hasSprint ? 'bg-green-500 shadow-[0_0_8px_rgba(34,197,94,0.3)]' : 'bg-slate-800'}`} />
+                        <span className="text-[10px] text-slate-300 uppercase font-black tracking-wider">Sprint</span>
+                        <div className={`h-1.5 w-11 rounded-full transition-all duration-500 ${hasSprint ? 'bg-green-500 shadow-[0_0_6px_rgba(34,197,94,0.3)]' : 'bg-slate-800'}`} />
                       </div>
                     )}
                     <div className="flex flex-col gap-1">
-                      <span className="text-[7px] text-slate-600 uppercase font-black tracking-tighter">Race</span>
-                      <div className={`h-1.5 w-10 rounded-full transition-all duration-500 ${hasRace ? 'bg-green-500 shadow-[0_0_8px_rgba(34,197,94,0.3)]' : 'bg-slate-800'}`} />
+                      <span className="text-[10px] text-slate-300 uppercase font-black tracking-wider">Qualy</span>
+                      <div className={`h-1.5 w-11 rounded-full transition-all duration-500 ${hasQualy ? 'bg-green-500 shadow-[0_0_6px_rgba(34,197,94,0.3)]' : 'bg-slate-800'}`} />
+                    </div>
+                    <div className="flex flex-col gap-1">
+                      <span className="text-[10px] text-slate-300 uppercase font-black tracking-wider">Race</span>
+                      <div className={`h-1.5 w-11 rounded-full transition-all duration-500 ${hasRace ? 'bg-green-500 shadow-[0_0_6px_rgba(34,197,94,0.3)]' : 'bg-slate-800'}`} />
                     </div>
                   </div>
-                </div>
 
-                <div className={`absolute -right-2 -bottom-4 font-f1 text-8xl font-black italic transition-colors select-none pointer-events-none opacity-[0.03] uppercase ${
-                  isComplete ? 'text-green-500' : 'text-white'
-                }`}>
-                  {race.round}
+                  <div className={`absolute -right-2 -bottom-7 font-f1 text-[120px] font-black italic transition-colors select-none pointer-events-none opacity-[0.04] uppercase leading-none ${
+                    isComplete ? 'text-green-500' : 'text-white'
+                  }`}>
+                    {race.round}
+                  </div>
                 </div>
               </Link>
             );
