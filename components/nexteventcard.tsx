@@ -27,7 +27,7 @@ interface RaceRecord {
 }
 
 function getCircuitImageSrc(race: RaceRecord): string | null {
-  // 1. Gebruik eerst de expliciete URL/pad uit Supabase (bijv. "/circuits/bahrain.svg")
+  // 1. Gebruik eerst de expliciete URL/pad uit Supabase (bijv. "/circuits/bahrain.svg" of "/bahrain.svg")
   const explicit = race.circuit_image_url || race.track_image_url;
   if (explicit) return explicit;
 
@@ -156,14 +156,14 @@ export default async function NextEventCard() {
           </div>
         </div>
 
-        {/* Circuitschema naadloos in de achtergrond (groter & helderder wit) */}
+        {/* Circuitschema naadloos in de achtergrond (white-outline SVG zonder dubbele inversie/halo) */}
         <div className="w-44 h-28 sm:w-56 sm:h-32 shrink-0 flex items-center justify-end overflow-hidden pointer-events-none">
           {circuitSrc ? (
             // eslint-disable-next-line @next/next/no-img-element
             <img
               src={circuitSrc}
               alt={`Circuitschema ${race.race_name}`}
-              className="w-full h-full object-contain grayscale invert contrast-200 brightness-[3] mix-blend-screen opacity-75 group-hover/card:opacity-95 transition-opacity duration-300"
+              className="w-full h-full object-contain opacity-80 group-hover/card:opacity-100 transition-opacity duration-300"
             />
           ) : (
             <span className="text-[10px] font-f1 font-black italic uppercase tracking-widest text-slate-500/60">
