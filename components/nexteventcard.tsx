@@ -27,11 +27,9 @@ interface RaceRecord {
 }
 
 function getCircuitImageSrc(race: RaceRecord): string | null {
-  // 1. Gebruik eerst de expliciete URL/pad uit Supabase (bijv. "/circuits/bahrain.svg" of "/bahrain.svg")
   const explicit = race.circuit_image_url || race.track_image_url;
   if (explicit) return explicit;
 
-  // 2. Fallback voor testfase: alleen Bahrein/Sakhir koppelen aan /circuits/bahrain.svg
   const source = `${race.slug ?? ''} ${race.race_name ?? ''} ${race.city_name ?? ''}`.toLowerCase();
   if (source.includes('bahrain') || source.includes('bahrein') || source.includes('sakhir')) {
     return '/circuits/bahrain.svg';
@@ -43,19 +41,26 @@ function getCircuitImageSrc(race: RaceRecord): string | null {
 export default async function NextEventCard() {
   await headers();
   const supabase = await createClient();
-
   const bufferTime = new Date(Date.now() - 3 * 60 * 60 * 1000).toISOString();
 
-  // Filter op seizoen 2027 en status 'scheduled'
-  const { data: race } = await supabase
-    .from('races')
-    .select('*')
-    .eq('year', 2027)
-    .gt('race_start', bufferTime)
-    .eq('status', 'scheduled')
-    .order('race_start', { ascending: true })
-    .limit(1)
-    .maybeSingle<RaceRecord>();
+  // Parallel: race én user tegelijk ophalen om de waterval te verkorten
+  const [raceRes, userRes] = await Promise.all([
+    supabase
+      .from('races')
+      .select(
+        'id, year, round, slug, race_name, city_name, has_sprint, fp1_start, fp2_start, fp3_start, qualifying_start, sprint_race_start, race_start, circuit_image_url, status'
+      )
+      .eq('year', 2027)
+      .gt('race_start', bufferTime)
+      .eq('status', 'scheduled')
+      .order('race_start', { ascending: true })
+      .limit(1)
+      .maybeSingle<RaceRecord>(),
+    supabase.auth.getUser(),
+  ]);
+
+  const race = raceRes.data;
+  const user = userRes.data?.user;
 
   if (!race) {
     return (
@@ -65,7 +70,6 @@ export default async function NextEventCard() {
     );
   }
 
-  const { data: { user } } = await supabase.auth.getUser();
   let preds: Prediction[] = [];
 
   if (user) {
@@ -156,7 +160,7 @@ export default async function NextEventCard() {
           </div>
         </div>
 
-        {/* Circuitschema naadloos in de achtergrond (white-outline SVG zonder dubbele inversie/halo) */}
+        {/* Circuitschema naadloos in de achtergrond */}
         <div className="w-44 h-28 sm:w-56 sm:h-32 shrink-0 flex items-center justify-end overflow-hidden pointer-events-none">
           {circuitSrc ? (
             // eslint-disable-next-line @next/next/no-img-element

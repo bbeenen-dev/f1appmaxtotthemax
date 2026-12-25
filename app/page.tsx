@@ -102,7 +102,25 @@ export default function HomePage() {
                 >
                   <div className="absolute inset-0 bg-[conic-gradient(from_180deg_at_0%_50%,#e10600_0deg,#e10600_40deg,transparent_90deg)] opacity-60 group-hover:opacity-100 transition-opacity" />
                   <div className="relative bg-[#161a23] rounded-[calc(1.5rem-1px)] p-1 border-l-2 border-l-slate-200">
-                    <Suspense fallback={<div className="h-32 animate-pulse bg-slate-800 rounded-2xl" />}>
+                    <Suspense
+                      fallback={
+                        <div className="p-4 sm:p-5 min-h-[160px] flex flex-col justify-between rounded-3xl bg-[#161a23] animate-pulse">
+                          <div className="flex justify-between items-start gap-2">
+                            <div className="space-y-2">
+                              <div className="h-4 w-28 rounded bg-white/10" />
+                              <div className="h-6 w-48 rounded bg-white/10" />
+                              <div className="h-4 w-32 rounded bg-white/5" />
+                            </div>
+                            <div className="w-44 h-24 sm:w-56 sm:h-28 rounded-2xl bg-white/5" />
+                          </div>
+                          <div className="grid grid-cols-5 gap-2 pt-4">
+                            {Array.from({ length: 5 }).map((_, i) => (
+                              <div key={i} className="h-7 rounded bg-white/5" />
+                            ))}
+                          </div>
+                        </div>
+                      }
+                    >
                       <NextEventCard />
                     </Suspense>
                   </div>
