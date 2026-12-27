@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useMemo, useRef } from "react";
+import { createPortal } from "react-dom";
 import { useParams, useRouter } from "next/navigation";
 import { createBrowserClient } from "@supabase/ssr";
 import { DragDropContext, Droppable, Draggable, DropResult } from "@hello-pangea/dnd";
@@ -729,70 +730,77 @@ export default function PredictionPage() {
                                                     index={index}
                                                     isDragDisabled={isPastDeadline}
                                                 >
-                                                    {(provided, snapshot) => (
-                                                        <div
-                                                            ref={provided.innerRef}
-                                                            {...provided.draggableProps}
-                                                            {...(isPastDeadline ? {} : provided.dragHandleProps)}
-                                                            style={{
-                                                                ...provided.draggableProps.style,
-                                                                borderLeftWidth: "4px",
-                                                                borderLeftColor: accentColor,
-                                                            }}
-                                                            className={`relative flex items-center gap-3 p-3 rounded-xl border transition-all duration-200 ${
-                                                                snapshot.isDragging
-                                                                    ? "bg-[#1c222d] border-[#e10600] scale-[1.02] z-50 shadow-2xl"
-                                                                    : isInPointsZone
-                                                                        ? "bg-[#161a23] border-slate-700/50 shadow-lg"
-                                                                        : "bg-[#161a23] border-slate-800/40"
-                                                            }`}
-                                                        >
+                                                    {(provided, snapshot) => {
+                                                        const card = (
                                                             <div
-                                                                className={`w-7 text-center font-f1 font-black italic text-lg shrink-0 ${
-                                                                    isInPointsZone ? "text-white" : "text-slate-700"
+                                                                ref={provided.innerRef}
+                                                                {...provided.draggableProps}
+                                                                {...(isPastDeadline ? {} : provided.dragHandleProps)}
+                                                                style={{
+                                                                    ...provided.draggableProps.style,
+                                                                    borderLeftWidth: "4px",
+                                                                    borderLeftColor: accentColor,
+                                                                }}
+                                                                className={`relative flex items-center gap-3 p-3 rounded-xl border transition-all duration-200 ${
+                                                                    snapshot.isDragging
+                                                                        ? "bg-[#1c222d] border-[#e10600] scale-[1.02] z-50 shadow-2xl text-white"
+                                                                        : isInPointsZone
+                                                                            ? "bg-[#161a23] border-slate-700/50 shadow-lg"
+                                                                            : "bg-[#161a23] border-slate-800/40"
                                                                 }`}
                                                             >
-                                                                {index + 1}
-                                                            </div>
+                                                                <div
+                                                                    className={`w-7 text-center font-f1 font-black italic text-lg shrink-0 ${
+                                                                        isInPointsZone ? "text-white" : "text-slate-700"
+                                                                    }`}
+                                                                >
+                                                                    {index + 1}
+                                                                </div>
 
-                                                            <div className="w-12 h-12 rounded-xl bg-black/30 overflow-hidden shrink-0 flex items-center justify-center border border-white/10">
-                                                                {driver.headshot_url ? (
-                                                                    // eslint-disable-next-line @next/next/no-img-element
-                                                                    <img
-                                                                        src={driver.headshot_url}
-                                                                        alt={driver.driver_name}
-                                                                        className="w-full h-full object-cover object-top"
-                                                                    />
-                                                                ) : (
-                                                                    <span className="text-xs font-black italic text-slate-400">
-                                                                        {fallbackCode}
-                                                                    </span>
+                                                                <div className="w-12 h-12 rounded-xl bg-black/30 overflow-hidden shrink-0 flex items-center justify-center border border-white/10">
+                                                                    {driver.headshot_url ? (
+                                                                        // eslint-disable-next-line @next/next/no-img-element
+                                                                        <img
+                                                                            src={driver.headshot_url}
+                                                                            alt={driver.driver_name}
+                                                                            className="w-full h-full object-cover object-top"
+                                                                        />
+                                                                    ) : (
+                                                                        <span className="text-xs font-black italic text-slate-400">
+                                                                            {fallbackCode}
+                                                                        </span>
+                                                                    )}
+                                                                </div>
+
+                                                                <div className="flex-1 min-w-0">
+                                                                    <p className="font-f1 font-black uppercase italic text-base tracking-tight text-white truncate">
+                                                                        {driver.driver_name}
+                                                                    </p>
+                                                                    <p className="text-[9px] text-slate-500 font-bold uppercase tracking-widest italic truncate">
+                                                                        {driver.team_id}
+                                                                    </p>
+                                                                </div>
+
+                                                                {!isPastDeadline && (
+                                                                    <div className="text-slate-500 shrink-0 touch-none">
+                                                                        <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                                            <path
+                                                                                strokeLinecap="round"
+                                                                                strokeLinejoin="round"
+                                                                                strokeWidth={2}
+                                                                                d="M4 8h16M4 16h16"
+                                                                            />
+                                                                        </svg>
+                                                                    </div>
                                                                 )}
                                                             </div>
+                                                        );
 
-                                                            <div className="flex-1 min-w-0">
-                                                                <p className="font-f1 font-black uppercase italic text-base tracking-tight text-white truncate">
-                                                                    {driver.driver_name}
-                                                                </p>
-                                                                <p className="text-[9px] text-slate-500 font-bold uppercase tracking-widest italic truncate">
-                                                                    {driver.team_id}
-                                                                </p>
-                                                            </div>
-
-                                                            {!isPastDeadline && (
-                                                                <div className="text-slate-500 shrink-0 touch-none">
-                                                                    <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                                                        <path
-                                                                            strokeLinecap="round"
-                                                                            strokeLinejoin="round"
-                                                                            strokeWidth={2}
-                                                                            d="M4 8h16M4 16h16"
-                                                                        />
-                                                                    </svg>
-                                                                </div>
-                                                            )}
-                                                        </div>
-                                                    )}
+                                                        if (snapshot.isDragging && typeof document !== "undefined") {
+                                                            return createPortal(card, document.body);
+                                                        }
+                                                        return card;
+                                                    }}
                                                 </Draggable>
                                                 {isLastPointPos && (
                                                     <div className="my-6 flex items-center gap-4">
@@ -1102,29 +1110,29 @@ export default function PredictionPage() {
             </header>
 
             <main className="max-w-3xl mx-auto">
-                <div
-                    ref={stageRef}
-                    onTouchStart={handleTouchStart}
-                    onTouchMove={handleTouchMove}
-                    onTouchEnd={handleTouchEnd}
-                    className="overflow-hidden"
-                >
+                {slides[activeSlide]?.key === "predict" ? (
+                    renderSlideContent(activeSlide)
+                ) : (
                     <div
-                        style={{
-                            transform: `translate3d(calc(-100% + ${dragOffsetX}px), 0, 0)`,
-                            transition: isAnimatingSlide ? "transform 220ms ease-out" : "none",
-                        }}
-                        className="flex w-full"
+                        ref={stageRef}
+                        onTouchStart={handleTouchStart}
+                        onTouchMove={handleTouchMove}
+                        onTouchEnd={handleTouchEnd}
+                        className="overflow-hidden"
                     >
-                        <div className="w-full shrink-0">
-                            {slides[activeSlide]?.key === "predict" ? null : renderSlideContent(prevIndex)}
-                        </div>
-                        <div className="w-full shrink-0">{renderSlideContent(activeSlide)}</div>
-                        <div className="w-full shrink-0">
-                            {slides[activeSlide]?.key === "predict" ? null : renderSlideContent(nextIndex)}
+                        <div
+                            style={{
+                                transform: `translate3d(calc(-100% + ${dragOffsetX}px), 0, 0)`,
+                                transition: isAnimatingSlide ? "transform 220ms ease-out" : "none",
+                            }}
+                            className="flex w-full"
+                        >
+                            <div className="w-full shrink-0">{renderSlideContent(prevIndex)}</div>
+                            <div className="w-full shrink-0">{renderSlideContent(activeSlide)}</div>
+                            <div className="w-full shrink-0">{renderSlideContent(nextIndex)}</div>
                         </div>
                     </div>
-                </div>
+                )}
             </main>
         </div>
     );
