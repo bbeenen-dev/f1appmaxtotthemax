@@ -1001,14 +1001,28 @@ export default function PredictionPage() {
                                             )}
 
                                             {isVideoOpen && videoEmbed && (
-                                                <div className="aspect-video w-full rounded-xl overflow-hidden border border-white/10 bg-black">
-                                                    <iframe
-                                                        src={videoEmbed}
-                                                        title={`${circuitTitle || "Race"} ${row.season} video`}
-                                                        className="w-full h-full"
-                                                        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen"
-                                                        allowFullScreen
-                                                    />
+                                                <div className="space-y-2">
+                                                    <div className="aspect-video w-full rounded-xl overflow-hidden border border-white/10 bg-black">
+                                                        <iframe
+                                                            src={videoEmbed}
+                                                            title={`${circuitTitle || "Race"} ${row.season} video`}
+                                                            className="w-full h-full"
+                                                            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen"
+                                                            allowFullScreen
+                                                        />
+                                                    </div>
+                                                    {videoUrl && (
+                                                        <div className="flex justify-end">
+                                                            <a
+                                                                href={videoUrl}
+                                                                target="_blank"
+                                                                rel="noopener noreferrer"
+                                                                className="text-xs font-f1 font-bold uppercase text-slate-300 hover:text-white underline"
+                                                            >
+                                                                Bekijken op YouTube
+                                                            </a>
+                                                        </div>
+                                                    )}
                                                 </div>
                                             )}
                                         </div>
