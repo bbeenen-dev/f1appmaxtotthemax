@@ -3,7 +3,7 @@
 import { useState, useEffect, useMemo, useRef } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { createBrowserClient } from "@supabase/ssr";
-import { DragDropContext, Droppable, Draggable, DropResult } from "@hello-pangea/dnd";
+import { DragDropContext, Droppable, Draggable, DropResult, DragStart } from "@hello-pangea/dnd";
 
 interface Driver {
     driver_id: string;
@@ -216,6 +216,7 @@ export default function PredictionPage() {
     const [loading, setLoading] = useState(true);
     const [saving, setSaving] = useState(false);
     const [isPastDeadline, setIsPastDeadline] = useState(false);
+    const [isDraggingDriver, setIsDraggingDriver] = useState(false);
 
     const stageRef = useRef<HTMLDivElement | null>(null);
     const touchStartRef = useRef<{ x: number; y: number } | null>(null);
@@ -296,14 +297,14 @@ export default function PredictionPage() {
     };
 
     const handleTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
-        if (isAnimatingSlide) return;
+        if (isAnimatingSlide || isDraggingDriver) return;
         const touch = e.touches[0];
         touchStartRef.current = { x: touch.clientX, y: touch.clientY };
         swipeAxisRef.current = "undecided";
     };
 
     const handleTouchMove = (e: React.TouchEvent<HTMLDivElement>) => {
-        if (!touchStartRef.current || isAnimatingSlide) return;
+        if (!touchStartRef.current || isAnimatingSlide || isDraggingDriver) return;
         const touch = e.touches[0];
         const dx = touch.clientX - touchStartRef.current.x;
         const dy = touch.clientY - touchStartRef.current.y;
@@ -319,7 +320,7 @@ export default function PredictionPage() {
     };
 
     const handleTouchEnd = () => {
-        if (!touchStartRef.current) return;
+        if (!touchStartRef.current || isDraggingDriver) return;
         const currentOffset = dragOffsetX;
         const width = stageRef.current?.clientWidth || 360;
         const threshold = Math.min(75, width * 0.2);
@@ -557,7 +558,13 @@ export default function PredictionPage() {
         };
     }, [raceId, config, supabase]);
 
+    const onDragStart = (_start: DragStart) => {
+        if (isPastDeadline) return;
+        setIsDraggingDriver(true);
+    };
+
     const onDragEnd = (result: DropResult) => {
+        setIsDraggingDriver(false);
         if (!result.destination || isPastDeadline) return;
         const items = Array.from(drivers);
         const [reorderedItem] = items.splice(result.source.index, 1);
@@ -701,7 +708,7 @@ export default function PredictionPage() {
         if (key === "predict") {
             return (
                 <div className="px-4 md:px-6 pt-6">
-                    <DragDropContext onDragEnd={onDragEnd}>
+                    <DragDropContext onDragStart={onDragStart} onDragEnd={onDragEnd}>
                         <Droppable droppableId="drivers" isDropDisabled={isPastDeadline}>
                             {(provided) => (
                                 <div
@@ -1102,29 +1109,33 @@ export default function PredictionPage() {
             </header>
 
             <main className="max-w-3xl mx-auto">
-                {slides[activeSlide]?.key === "predict" ? (
-                    renderSlideContent(activeSlide)
-                ) : (
+                <div
+                    ref={stageRef}
+                    onTouchStart={handleTouchStart}
+                    onTouchMove={handleTouchMove}
+                    onTouchEnd={handleTouchEnd}
+                    className={isDraggingDriver ? "overflow-visible" : "overflow-hidden"}
+                >
                     <div
-                        ref={stageRef}
-                        onTouchStart={handleTouchStart}
-                        onTouchMove={handleTouchMove}
-                        onTouchEnd={handleTouchEnd}
-                        className="overflow-hidden"
+                        style={
+                            isDraggingDriver
+                                ? { transform: "none", transition: "none" }
+                                : {
+                                      transform: `translate3d(calc(-100% + ${dragOffsetX}px), 0, 0)`,
+                                      transition: isAnimatingSlide ? "transform 220ms ease-out" : "none",
+                                  }
+                        }
+                        className="flex w-full"
                     >
-                        <div
-                            style={{
-                                transform: `translate3d(calc(-100% + ${dragOffsetX}px), 0, 0)`,
-                                transition: isAnimatingSlide ? "transform 220ms ease-out" : "none",
-                            }}
-                            className="flex w-full"
-                        >
-                            <div className="w-full shrink-0">{renderSlideContent(prevIndex)}</div>
-                            <div className="w-full shrink-0">{renderSlideContent(activeSlide)}</div>
-                            <div className="w-full shrink-0">{renderSlideContent(nextIndex)}</div>
+                        <div className={isDraggingDriver ? "hidden" : "w-full shrink-0"}>
+                            {renderSlideContent(prevIndex)}
+                        </div>
+                        <div className="w-full shrink-0">{renderSlideContent(activeSlide)}</div>
+                        <div className={isDraggingDriver ? "hidden" : "w-full shrink-0"}>
+                            {renderSlideContent(nextIndex)}
                         </div>
                     </div>
-                )}
+                </div>
             </main>
         </div>
     );
