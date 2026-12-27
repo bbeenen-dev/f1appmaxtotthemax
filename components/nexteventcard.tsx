@@ -7,13 +7,18 @@ interface Prediction {
   type: 'race' | 'qualy' | 'sprint';
 }
 
+interface CircuitInfo {
+  slug?: string | null;
+  name?: string | null;
+  city?: string | null;
+  circuit_image_url?: string | null;
+}
+
 interface RaceRecord {
   id: number;
   year: number;
   round: number | string;
-  slug?: string | null;
   race_name: string;
-  city_name: string;
   has_sprint: boolean;
   fp1_start: string | null;
   fp2_start: string | null;
@@ -21,16 +26,19 @@ interface RaceRecord {
   qualifying_start: string | null;
   sprint_race_start: string | null;
   race_start: string | null;
-  circuit_image_url?: string | null;
-  track_image_url?: string | null;
   status: string;
+  circuits?: CircuitInfo | CircuitInfo[] | null;
 }
 
-function getCircuitImageSrc(race: RaceRecord): string | null {
-  const explicit = race.circuit_image_url || race.track_image_url;
-  if (explicit) return explicit;
+function getCircuitData(race: RaceRecord): CircuitInfo | null {
+  if (!race.circuits) return null;
+  return Array.isArray(race.circuits) ? race.circuits[0] ?? null : race.circuits;
+}
 
-  const source = `${race.slug ?? ''} ${race.race_name ?? ''} ${race.city_name ?? ''}`.toLowerCase();
+function getCircuitImageSrc(race: RaceRecord, circuit: CircuitInfo | null): string | null {
+  if (circuit?.circuit_image_url) return circuit.circuit_image_url;
+
+  const source = `${circuit?.slug ?? ''} ${race.race_name ?? ''} ${circuit?.city ?? ''}`.toLowerCase();
   if (source.includes('bahrain') || source.includes('bahrein') || source.includes('sakhir')) {
     return '/circuits/bahrain.svg';
   }
@@ -43,13 +51,30 @@ export default async function NextEventCard() {
   const supabase = await createClient();
   const bufferTime = new Date(Date.now() - 3 * 60 * 60 * 1000).toISOString();
 
-  // Parallel: race én user tegelijk ophalen om de waterval te verkorten
+  // Parallel: race (incl. join naar circuits) én user tegelijk ophalen
   const [raceRes, userRes] = await Promise.all([
     supabase
       .from('races')
-      .select(
-        'id, year, round, slug, race_name, city_name, has_sprint, fp1_start, fp2_start, fp3_start, qualifying_start, sprint_race_start, race_start, circuit_image_url, status'
-      )
+      .select(`
+        id,
+        year,
+        round,
+        race_name,
+        has_sprint,
+        fp1_start,
+        fp2_start,
+        fp3_start,
+        qualifying_start,
+        sprint_race_start,
+        race_start,
+        status,
+        circuits (
+          slug,
+          name,
+          city,
+          circuit_image_url
+        )
+      `)
       .eq('year', 2027)
       .gt('race_start', bufferTime)
       .eq('status', 'scheduled')
@@ -69,6 +94,11 @@ export default async function NextEventCard() {
       </div>
     );
   }
+
+  const circuit = getCircuitData(race);
+  const circuitCity = circuit?.city ?? '';
+  const circuitSlug = circuit?.slug ?? '';
+  const circuitSrc = getCircuitImageSrc(race, circuit);
 
   let preds: Prediction[] = [];
 
@@ -119,7 +149,6 @@ export default async function NextEventCard() {
 
   const eventLabel = race.race_start && new Date(race.race_start) > new Date() ? 'NEXT EVENT' : 'LIVE / RECENT';
   const dateRangeLabel = formatDateRange(race.fp1_start, race.race_start);
-  const circuitSrc = getCircuitImageSrc(race);
 
   return (
     <Link
@@ -155,7 +184,7 @@ export default async function NextEventCard() {
               {race.race_name}
             </h2>
             <p className="text-slate-200 font-black uppercase text-sm md:text-base tracking-widest italic font-f1">
-              {race.city_name}
+              {circuitCity}
             </p>
           </div>
         </div>
@@ -171,7 +200,7 @@ export default async function NextEventCard() {
             />
           ) : (
             <span className="text-[10px] font-f1 font-black italic uppercase tracking-widest text-slate-500/60">
-              {race.slug || `R${race.round}`}
+              {circuitSlug || `R${race.round}`}
             </span>
           )}
         </div>
