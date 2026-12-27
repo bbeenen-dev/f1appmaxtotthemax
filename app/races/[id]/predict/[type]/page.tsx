@@ -156,6 +156,12 @@ function getYouTubeEmbedUrl(url?: string | null): string | null {
     return match ? `https://www.youtube.com/embed/${match[1]}` : null;
 }
 
+function getYouTubeWatchUrl(url?: string | null): string | null {
+    if (!url) return null;
+    const match = url.match(/(?:youtu\.be\/|youtube\.com\/(?:watch\?v=|embed\/|shorts\/))([a-zA-Z0-9_-]{11})/);
+    return match ? `https://www.youtube.com/watch?v=${match[1]}` : url;
+}
+
 function hasAnyHistoryData(row: CircuitHistoryRow): boolean {
     return Boolean(
         row.winner_name ||
@@ -228,7 +234,7 @@ export default function PredictionPage() {
 
     const [circuitHistory, setCircuitHistory] = useState<CircuitHistoryRow[]>([]);
     const [historyError, setHistoryError] = useState<string | null>(null);
-    const [openHistoryVideoIds, setOpenHistoryVideoIds] = useState<Record<string, boolean>>({});
+    const [openHistoryVideos, setOpenHistoryVideos] = useState<Record<string, "race" | "qualy" | null>>({});
     const [sessionResults, setSessionResults] = useState<Record<SessionType, SessionResultRow[]>>({
         FP3: [],
         SPRINT_QUALY: [],
@@ -882,9 +888,21 @@ export default function PredictionPage() {
                         <div className="space-y-4">
                             {circuitHistory.map((row) => {
                                 const rowKey = String(row.id);
-                                const videoUrl = row.race_youtube_url || row.qualy_youtube_url;
-                                const videoEmbed = getYouTubeEmbedUrl(videoUrl);
-                                const isVideoOpen = Boolean(openHistoryVideoIds[rowKey]);
+                                const raceVideoEmbed = getYouTubeEmbedUrl(row.race_youtube_url);
+                                const qualyVideoEmbed = getYouTubeEmbedUrl(row.qualy_youtube_url);
+                                const activeVideoType = openHistoryVideos[rowKey] ?? null;
+                                const activeVideoEmbed =
+                                    activeVideoType === "race"
+                                        ? raceVideoEmbed
+                                        : activeVideoType === "qualy"
+                                            ? qualyVideoEmbed
+                                            : null;
+                                const activeVideoWatchUrl =
+                                    activeVideoType === "race"
+                                        ? getYouTubeWatchUrl(row.race_youtube_url)
+                                        : activeVideoType === "qualy"
+                                            ? getYouTubeWatchUrl(row.qualy_youtube_url)
+                                            : null;
                                 const hasData = hasAnyHistoryData(row);
 
                                 return (
@@ -946,75 +964,97 @@ export default function PredictionPage() {
                                                             </div>
                                                         </div>
 
-                                                        {videoEmbed && (
+                                                        {raceVideoEmbed && (
                                                             <div className="flex justify-center">
                                                                 <button
                                                                     type="button"
                                                                     onClick={() =>
-                                                                        setOpenHistoryVideoIds((prev) => ({
+                                                                        setOpenHistoryVideos((prev) => ({
                                                                             ...prev,
-                                                                            [rowKey]: !prev[rowKey],
+                                                                            [rowKey]: prev[rowKey] === "race" ? null : "race",
                                                                         }))
                                                                     }
-                                                                    aria-expanded={isVideoOpen}
+                                                                    aria-expanded={activeVideoType === "race"}
                                                                     className="bg-[#e10600] hover:bg-white hover:text-[#e10600] text-white font-f1 font-black italic uppercase px-4 py-2 rounded-xl text-[11px] tracking-wider transition-colors"
                                                                 >
-                                                                    {isVideoOpen ? "SLUIT VIDEO" : "VIDEO"}
+                                                                    {activeVideoType === "race" ? "SLUIT VIDEO" : "VIDEO"}
                                                                 </button>
                                                             </div>
                                                         )}
                                                     </div>
 
-                                                    <div className="rounded-xl bg-[#0e1117]/85 border border-white/5 px-3.5 py-3 space-y-2 min-w-0">
-                                                        <p className="font-f1 text-[11px] font-black italic uppercase tracking-wider text-white truncate">
-                                                            KWALIFICATIE
-                                                        </p>
+                                                    <div className="flex flex-col justify-between space-y-3">
+                                                        <div className="rounded-xl bg-[#0e1117]/85 border border-white/5 px-3.5 py-3 space-y-2 min-w-0">
+                                                            <p className="font-f1 text-[11px] font-black italic uppercase tracking-wider text-white truncate">
+                                                                KWALIFICATIE
+                                                            </p>
 
-                                                        <div className="space-y-1.5 text-xs">
-                                                            <div className="flex items-center justify-between gap-2 min-w-0">
-                                                                <span className="font-f1 font-black italic text-white shrink-0">
-                                                                    P1
-                                                                </span>
-                                                                <span className="font-f1 font-bold uppercase text-slate-300 truncate text-right">
-                                                                    {row.pole_name || "Nog niet ingevuld"}
-                                                                </span>
-                                                            </div>
-                                                            <div className="flex items-center justify-between gap-2 min-w-0">
-                                                                <span className="font-f1 font-black italic text-white shrink-0">
-                                                                    P2
-                                                                </span>
-                                                                <span className="font-f1 font-bold uppercase text-slate-300 truncate text-right">
-                                                                    {row.qualy_p2_name || "Nog niet ingevuld"}
-                                                                </span>
-                                                            </div>
-                                                            <div className="flex items-center justify-between gap-2 min-w-0">
-                                                                <span className="font-f1 font-black italic text-white shrink-0">
-                                                                    P3
-                                                                </span>
-                                                                <span className="font-f1 font-bold uppercase text-slate-300 truncate text-right">
-                                                                    {row.qualy_p3_name || "Nog niet ingevuld"}
-                                                                </span>
+                                                            <div className="space-y-1.5 text-xs">
+                                                                <div className="flex items-center justify-between gap-2 min-w-0">
+                                                                    <span className="font-f1 font-black italic text-white shrink-0">
+                                                                        P1
+                                                                    </span>
+                                                                    <span className="font-f1 font-bold uppercase text-slate-300 truncate text-right">
+                                                                        {row.pole_name || "Nog niet ingevuld"}
+                                                                    </span>
+                                                                </div>
+                                                                <div className="flex items-center justify-between gap-2 min-w-0">
+                                                                    <span className="font-f1 font-black italic text-white shrink-0">
+                                                                        P2
+                                                                    </span>
+                                                                    <span className="font-f1 font-bold uppercase text-slate-300 truncate text-right">
+                                                                        {row.qualy_p2_name || "Nog niet ingevuld"}
+                                                                    </span>
+                                                                </div>
+                                                                <div className="flex items-center justify-between gap-2 min-w-0">
+                                                                    <span className="font-f1 font-black italic text-white shrink-0">
+                                                                        P3
+                                                                    </span>
+                                                                    <span className="font-f1 font-bold uppercase text-slate-300 truncate text-right">
+                                                                        {row.qualy_p3_name || "Nog niet ingevuld"}
+                                                                    </span>
+                                                                </div>
                                                             </div>
                                                         </div>
+
+                                                        {qualyVideoEmbed && (
+                                                            <div className="flex justify-center">
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() =>
+                                                                        setOpenHistoryVideos((prev) => ({
+                                                                            ...prev,
+                                                                            [rowKey]: prev[rowKey] === "qualy" ? null : "qualy",
+                                                                        }))
+                                                                    }
+                                                                    aria-expanded={activeVideoType === "qualy"}
+                                                                    className="bg-[#e10600] hover:bg-white hover:text-[#e10600] text-white font-f1 font-black italic uppercase px-4 py-2 rounded-xl text-[11px] tracking-wider transition-colors"
+                                                                >
+                                                                    {activeVideoType === "qualy" ? "SLUIT VIDEO" : "KWALI VIDEO"}
+                                                                </button>
+                                                            </div>
+                                                        )}
                                                     </div>
                                                 </div>
                                             )}
 
-                                            {isVideoOpen && videoEmbed && (
+                                            {activeVideoType && activeVideoEmbed && (
                                                 <div className="space-y-2">
                                                     <div className="aspect-video w-full rounded-xl overflow-hidden border border-white/10 bg-black">
                                                         <iframe
-                                                            src={videoEmbed}
-                                                            title={`${circuitTitle || "Race"} ${row.season} video`}
+                                                            src={activeVideoEmbed}
+                                                            title={`${circuitTitle || "Race"} ${row.season} ${
+                                                                activeVideoType === "qualy" ? "kwalificatie" : "race"
+                                                            } video`}
                                                             className="w-full h-full"
                                                             allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen"
                                                             allowFullScreen
                                                         />
                                                     </div>
-                                                    {videoUrl && (
+                                                    {activeVideoWatchUrl && (
                                                         <div className="flex justify-end">
                                                             <a
-                                                                href={videoUrl}
+                                                                href={activeVideoWatchUrl}
                                                                 target="_blank"
                                                                 rel="noopener noreferrer"
                                                                 className="text-xs font-f1 font-bold uppercase text-slate-300 hover:text-white underline"
