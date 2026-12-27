@@ -28,7 +28,7 @@ interface OpenF1Driver {
 interface CircuitHistoryRow {
     id: number | string;
     season: number;
-    winner_name: string;
+    winner_name?: string | null;
     winner_team?: string | null;
     race_p2_name?: string | null;
     race_p3_name?: string | null;
@@ -156,6 +156,22 @@ function getYouTubeEmbedUrl(url?: string | null): string | null {
     return match ? `https://www.youtube.com/embed/${match[1]}` : null;
 }
 
+function hasAnyHistoryData(row: CircuitHistoryRow): boolean {
+    return Boolean(
+        row.winner_name ||
+            row.race_p2_name ||
+            row.race_p3_name ||
+            row.pole_name ||
+            row.qualy_p2_name ||
+            row.qualy_p3_name ||
+            row.pole_time ||
+            row.fastest_lap_driver ||
+            row.fastest_lap_time ||
+            row.race_youtube_url ||
+            row.qualy_youtube_url
+    );
+}
+
 function mapTableRows(
     rows: any[] | null | undefined,
     options?: { timeKeys?: string[]; arrayColumn?: string }
@@ -210,6 +226,7 @@ export default function PredictionPage() {
     const [copyFeedback, setCopyFeedback] = useState<string | null>(null);
 
     const [circuitHistory, setCircuitHistory] = useState<CircuitHistoryRow[]>([]);
+    const [historyError, setHistoryError] = useState<string | null>(null);
     const [sessionResults, setSessionResults] = useState<Record<SessionType, SessionResultRow[]>>({
         FP3: [],
         SPRINT_QUALY: [],
@@ -341,7 +358,9 @@ export default function PredictionPage() {
         let isMounted = true;
 
         async function fetchData() {
-            const { data: raceData } = await supabase
+            setHistoryError(null);
+
+            const { data: raceData, error: raceError } = await supabase
                 .from("races")
                 .select(`
                     id,
@@ -405,6 +424,9 @@ export default function PredictionPage() {
                         setIsPastDeadline(true);
                     }
                 }
+            } else if (raceError && isMounted) {
+                setCircuitHistory([]);
+                setHistoryError(raceError.message);
             }
 
             const [driversRes, openF1Res, fp3Res, sprintQualyRes, sprintRes, qualyRes] = await Promise.all([
@@ -832,29 +854,42 @@ export default function PredictionPage() {
         if (key === "history") {
             return (
                 <div className="px-4 md:px-6 pt-6 space-y-4">
-                    <div className="bg-[#161a23] border border-slate-800 rounded-2xl p-5 space-y-2">
-                        <p className="text-[10px] font-f1 font-black italic uppercase tracking-widest text-[#e10600]">
-                            Circuit Historie
-                        </p>
-                        <h2 className="font-f1 text-xl font-black italic uppercase">
-                            {circuitTitle}
-                        </h2>
-                        <div className="flex flex-wrap gap-3 text-xs text-slate-400">
-                            {circuitInfo?.city && <span>{circuitInfo.city}</span>}
-                            {circuitInfo?.track_length_km && <span>• {circuitInfo.track_length_km} km</span>}
-                            {circuitInfo?.lap_record_time && (
-                                <span>
-                                    • Record: {circuitInfo.lap_record_time}
-                                    {circuitInfo.lap_record_driver ? ` (${circuitInfo.lap_record_driver})` : ""}
-                                </span>
-                            )}
+                    <div className="relative p-[1px] rounded-2xl overflow-hidden">
+                        <div className="absolute inset-0 bg-[conic-gradient(from_180deg_at_0%_50%,#e10600_0deg,#e10600_45deg,transparent_100deg)] opacity-60" />
+                        <div className="relative bg-[#161a23] rounded-[calc(1rem-1px)] p-5 space-y-2 border border-slate-800/80">
+                            <p className="text-[10px] font-f1 font-black italic uppercase tracking-widest text-[#e10600]">
+                                Circuit Historie • Database
+                            </p>
+                            <h2 className="font-f1 text-xl md:text-2xl font-black italic uppercase tracking-tight text-white">
+                                {circuitTitle}
+                            </h2>
+                            <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-400">
+                                {circuitInfo?.city && <span>{circuitInfo.city}</span>}
+                                {circuitInfo?.track_length_km && <span>{circuitInfo.track_length_km} km</span>}
+                                {circuitInfo?.lap_record_time && (
+                                    <span className="text-slate-300 font-semibold">
+                                        Record: {circuitInfo.lap_record_time}
+                                        {circuitInfo.lap_record_driver ? ` (${circuitInfo.lap_record_driver})` : ""}
+                                    </span>
+                                )}
+                            </div>
                         </div>
                     </div>
 
-                    {circuitHistory.length === 0 ? (
-                        <div className="bg-[#161a23]/80 border border-slate-800/70 rounded-xl p-5 text-center">
-                            <p className="font-f1 font-black italic uppercase text-sm text-slate-300">
-                                Nog geen historie beschikbaar
+                    {historyError ? (
+                        <div className="bg-[#161a23] border border-[#e10600]/40 rounded-2xl p-6 text-center space-y-1">
+                            <p className="font-f1 font-black italic uppercase text-sm text-[#e10600]">
+                                Historie kon niet geladen worden
+                            </p>
+                            <p className="text-xs text-slate-400">{historyError}</p>
+                        </div>
+                    ) : circuitHistory.length === 0 ? (
+                        <div className="bg-[#161a23]/80 border border-slate-800/70 rounded-2xl p-6 text-center space-y-1">
+                            <p className="font-f1 font-black italic uppercase text-sm text-slate-200">
+                                Historiedata nog niet beschikbaar in de database
+                            </p>
+                            <p className="text-xs text-slate-500">
+                                Er zijn nog geen `circuit_history`-records gekoppeld aan dit circuit.
                             </p>
                         </div>
                     ) : (
@@ -862,35 +897,104 @@ export default function PredictionPage() {
                             {circuitHistory.map((row) => {
                                 const raceEmbed = getYouTubeEmbedUrl(row.race_youtube_url);
                                 const qualyEmbed = getYouTubeEmbedUrl(row.qualy_youtube_url);
+                                const hasData = hasAnyHistoryData(row);
+
                                 return (
                                     <div
                                         key={row.id}
-                                        className="bg-[#161a23] border border-slate-800/70 rounded-2xl p-4 space-y-3"
+                                        style={{ borderLeftWidth: "4px", borderLeftColor: "#e10600" }}
+                                        className="bg-[#161a23] border border-slate-800/80 rounded-2xl p-4 md:p-5 space-y-4 shadow-lg"
                                     >
-                                        <div className="flex items-center justify-between">
-                                            <span className="font-f1 font-black italic text-base text-[#e10600]">
-                                                Seizoen {row.season}
-                                            </span>
+                                        <div className="flex items-center justify-between gap-2 border-b border-slate-800/70 pb-3">
+                                            <div className="flex items-center gap-2.5">
+                                                <span className="font-f1 font-black italic text-lg uppercase text-white">
+                                                    {row.season}
+                                                </span>
+                                                <span className="text-[10px] font-f1 font-black italic uppercase tracking-widest px-2 py-0.5 rounded bg-[#e10600]/15 text-[#e10600] border border-[#e10600]/30">
+                                                    GP Archief
+                                                </span>
+                                            </div>
                                             {row.pole_time && (
-                                                <span className="text-xs font-f1 text-slate-400">
-                                                    Pole: {row.pole_time}
+                                                <span className="text-[11px] font-f1 font-black italic uppercase tracking-wider text-slate-300 bg-black/30 px-2.5 py-1 rounded-lg border border-white/10">
+                                                    Pole {row.pole_time}
                                                 </span>
                                             )}
                                         </div>
-                                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs text-slate-300">
-                                            <div>
-                                                <span className="text-slate-500 uppercase font-bold">Race P1–P3: </span>
-                                                {[row.winner_name, row.race_p2_name, row.race_p3_name]
-                                                    .filter(Boolean)
-                                                    .join(" • ")}
+
+                                        {!hasData ? (
+                                            <div className="bg-black/25 border border-slate-800/70 rounded-xl p-4 text-center">
+                                                <p className="font-f1 font-black italic uppercase text-xs text-slate-300">
+                                                    Gegevens voor {row.season} nog niet beschikbaar in de database
+                                                </p>
                                             </div>
-                                            <div>
-                                                <span className="text-slate-500 uppercase font-bold">Qualy P1–P3: </span>
-                                                {[row.pole_name, row.qualy_p2_name, row.qualy_p3_name]
-                                                    .filter(Boolean)
-                                                    .join(" • ")}
+                                        ) : (
+                                            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                                                <div className="bg-black/25 border border-slate-800/70 rounded-xl p-3.5 space-y-2">
+                                                    <p className="text-[10px] font-f1 font-black italic uppercase tracking-widest text-[#e10600]">
+                                                        Race Podium
+                                                    </p>
+                                                    <div className="space-y-1.5 text-xs">
+                                                        <div className="flex items-center justify-between gap-2">
+                                                            <span className="font-f1 font-black italic text-yellow-400">P1</span>
+                                                            <span className="font-f1 font-black italic uppercase text-white truncate">
+                                                                {row.winner_name || "Nog niet ingevuld"}
+                                                            </span>
+                                                        </div>
+                                                        <div className="flex items-center justify-between gap-2">
+                                                            <span className="font-f1 font-black italic text-slate-300">P2</span>
+                                                            <span className="font-semibold text-slate-200 truncate">
+                                                                {row.race_p2_name || "Nog niet ingevuld"}
+                                                            </span>
+                                                        </div>
+                                                        <div className="flex items-center justify-between gap-2">
+                                                            <span className="font-f1 font-black italic text-amber-600">P3</span>
+                                                            <span className="font-semibold text-slate-300 truncate">
+                                                                {row.race_p3_name || "Nog niet ingevuld"}
+                                                            </span>
+                                                        </div>
+                                                    </div>
+                                                </div>
+
+                                                <div className="bg-black/25 border border-slate-800/70 rounded-xl p-3.5 space-y-2">
+                                                    <p className="text-[10px] font-f1 font-black italic uppercase tracking-widest text-slate-400">
+                                                        Qualifying Top 3
+                                                    </p>
+                                                    <div className="space-y-1.5 text-xs">
+                                                        <div className="flex items-center justify-between gap-2">
+                                                            <span className="font-f1 font-black italic text-[#e10600]">Q1 / POLE</span>
+                                                            <span className="font-f1 font-black italic uppercase text-white truncate">
+                                                                {row.pole_name || "Nog niet ingevuld"}
+                                                            </span>
+                                                        </div>
+                                                        <div className="flex items-center justify-between gap-2">
+                                                            <span className="font-f1 font-black italic text-slate-400">P2</span>
+                                                            <span className="font-semibold text-slate-200 truncate">
+                                                                {row.qualy_p2_name || "Nog niet ingevuld"}
+                                                            </span>
+                                                        </div>
+                                                        <div className="flex items-center justify-between gap-2">
+                                                            <span className="font-f1 font-black italic text-slate-500">P3</span>
+                                                            <span className="font-semibold text-slate-300 truncate">
+                                                                {row.qualy_p3_name || "Nog niet ingevuld"}
+                                                            </span>
+                                                        </div>
+                                                    </div>
+                                                </div>
                                             </div>
-                                        </div>
+                                        )}
+
+                                        {(row.fastest_lap_driver || row.fastest_lap_time) && (
+                                            <div className="text-xs text-slate-400 flex items-center justify-between bg-black/20 border border-slate-800/60 rounded-xl px-3.5 py-2">
+                                                <span className="font-f1 font-black italic uppercase tracking-wider text-slate-500">
+                                                    Snelste ronde
+                                                </span>
+                                                <span className="text-slate-200 font-semibold">
+                                                    {row.fastest_lap_driver || "-"}
+                                                    {row.fastest_lap_time ? ` • ${row.fastest_lap_time}` : ""}
+                                                </span>
+                                            </div>
+                                        )}
+
                                         {(raceEmbed || qualyEmbed) && (
                                             <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-1">
                                                 {raceEmbed && (
