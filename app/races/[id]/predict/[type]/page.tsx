@@ -929,14 +929,14 @@ export default function PredictionPage() {
                                                     </p>
                                                 </div>
                                             ) : (
-                                                <div className="grid grid-cols-2 gap-3">
+                                                <div className="grid grid-cols-2 gap-2">
                                                     <div className="flex flex-col justify-between space-y-3">
-                                                        <div className="rounded-xl bg-[#0e1117]/85 border border-white/5 px-3.5 py-3 space-y-2.5 min-w-0">
+                                                        <div className="rounded-xl bg-[#0e1117]/85 border border-white/5 px-2.5 py-2.5 space-y-2 min-w-0">
                                                             <p className="font-f1 text-[11px] font-black italic uppercase tracking-wider text-white">
                                                                 RACE
                                                             </p>
 
-                                                            <div className="space-y-1.5 text-xs">
+                                                            <div className="space-y-1.5 text-[11px]">
                                                                 {[
                                                                     { pos: "P1", name: row.winner_name },
                                                                     { pos: "P2", name: row.race_p2_name },
@@ -944,12 +944,12 @@ export default function PredictionPage() {
                                                                 ].map(({ pos, name }) => (
                                                                     <div
                                                                         key={pos}
-                                                                        className="grid grid-cols-[2rem_minmax(0,1fr)] items-center gap-3 min-w-0"
+                                                                        className="grid grid-cols-[1.5rem_minmax(0,1fr)] items-center gap-1.5 min-w-0"
                                                                     >
                                                                         <span className="font-f1 font-black italic text-white tabular-nums">
                                                                             {pos}
                                                                         </span>
-                                                                        <span className="font-f1 font-bold uppercase text-slate-300 truncate text-left">
+                                                                        <span className="font-f1 font-bold uppercase tracking-tight text-slate-300 truncate text-left">
                                                                             {name || "Nog niet ingevuld"}
                                                                         </span>
                                                                     </div>
@@ -977,12 +977,12 @@ export default function PredictionPage() {
                                                     </div>
 
                                                     <div className="flex flex-col justify-between space-y-3">
-                                                        <div className="rounded-xl bg-[#0e1117]/85 border border-white/5 px-3.5 py-3 space-y-2.5 min-w-0">
+                                                        <div className="rounded-xl bg-[#0e1117]/85 border border-white/5 px-2.5 py-2.5 space-y-2 min-w-0">
                                                             <p className="font-f1 text-[11px] font-black italic uppercase tracking-wider text-white truncate">
                                                                 KWALIFICATIE
                                                             </p>
 
-                                                            <div className="space-y-1.5 text-xs">
+                                                            <div className="space-y-1.5 text-[11px]">
                                                                 {[
                                                                     { pos: "P1", name: row.pole_name },
                                                                     { pos: "P2", name: row.qualy_p2_name },
@@ -990,12 +990,12 @@ export default function PredictionPage() {
                                                                 ].map(({ pos, name }) => (
                                                                     <div
                                                                         key={pos}
-                                                                        className="grid grid-cols-[2rem_minmax(0,1fr)] items-center gap-3 min-w-0"
+                                                                        className="grid grid-cols-[1.5rem_minmax(0,1fr)] items-center gap-1.5 min-w-0"
                                                                     >
                                                                         <span className="font-f1 font-black italic text-white tabular-nums">
                                                                             {pos}
                                                                         </span>
-                                                                        <span className="font-f1 font-bold uppercase text-slate-300 truncate text-left">
+                                                                        <span className="font-f1 font-bold uppercase tracking-tight text-slate-300 truncate text-left">
                                                                             {name || "Nog niet ingevuld"}
                                                                         </span>
                                                                     </div>
