@@ -228,6 +228,7 @@ export default function PredictionPage() {
 
     const [circuitHistory, setCircuitHistory] = useState<CircuitHistoryRow[]>([]);
     const [historyError, setHistoryError] = useState<string | null>(null);
+    const [openHistoryVideoIds, setOpenHistoryVideoIds] = useState<Record<string, boolean>>({});
     const [sessionResults, setSessionResults] = useState<Record<SessionType, SessionResultRow[]>>({
         FP3: [],
         SPRINT_QUALY: [],
@@ -880,8 +881,10 @@ export default function PredictionPage() {
                     ) : (
                         <div className="space-y-4">
                             {circuitHistory.map((row) => {
-                                const raceEmbed = getYouTubeEmbedUrl(row.race_youtube_url);
-                                const qualyEmbed = getYouTubeEmbedUrl(row.qualy_youtube_url);
+                                const rowKey = String(row.id);
+                                const videoUrl = row.race_youtube_url || row.qualy_youtube_url;
+                                const videoEmbed = getYouTubeEmbedUrl(videoUrl);
+                                const isVideoOpen = Boolean(openHistoryVideoIds[rowKey]);
                                 const hasData = hasAnyHistoryData(row);
 
                                 return (
@@ -903,81 +906,92 @@ export default function PredictionPage() {
 
                                             {!hasData ? (
                                                 <div className="rounded-xl bg-[#0e1117]/80 border border-white/5 px-4 py-5 text-center">
-                                                    <p className="font-f1 font-black italic uppercase text-xs text-white">
+                                                    <p className="font-f1 font-black italic uppercase text-xs text-slate-300">
                                                         Gegevens voor {row.season} nog niet beschikbaar in de database
                                                     </p>
                                                 </div>
                                             ) : (
-                                                <div className="grid grid-cols-2 gap-3.5">
-                                                    <div className="rounded-xl bg-[#0e1117]/85 border border-white/5 px-4 py-3.5 space-y-2.5">
-                                                        <div className="flex items-center justify-between gap-2 pb-1">
-                                                            <span className="font-f1 text-xs font-black italic uppercase tracking-wider text-white">
-                                                                RACE PODIUM
-                                                            </span>
+                                                <div className="grid grid-cols-2 gap-3">
+                                                    <div className="flex flex-col justify-between space-y-3">
+                                                        <div className="rounded-xl bg-[#0e1117]/85 border border-white/5 px-3.5 py-3 space-y-2 min-w-0">
+                                                            <p className="font-f1 text-[11px] font-black italic uppercase tracking-wider text-white">
+                                                                RACE
+                                                            </p>
+
+                                                            <div className="space-y-1.5 text-xs">
+                                                                <div className="flex items-center justify-between gap-2 min-w-0">
+                                                                    <span className="font-f1 font-black italic text-white shrink-0">
+                                                                        P1
+                                                                    </span>
+                                                                    <span className="font-f1 font-bold uppercase text-slate-300 truncate text-right">
+                                                                        {row.winner_name || "Nog niet ingevuld"}
+                                                                    </span>
+                                                                </div>
+                                                                <div className="flex items-center justify-between gap-2 min-w-0">
+                                                                    <span className="font-f1 font-black italic text-white shrink-0">
+                                                                        P2
+                                                                    </span>
+                                                                    <span className="font-f1 font-bold uppercase text-slate-300 truncate text-right">
+                                                                        {row.race_p2_name || "Nog niet ingevuld"}
+                                                                    </span>
+                                                                </div>
+                                                                <div className="flex items-center justify-between gap-2 min-w-0">
+                                                                    <span className="font-f1 font-black italic text-white shrink-0">
+                                                                        P3
+                                                                    </span>
+                                                                    <span className="font-f1 font-bold uppercase text-slate-300 truncate text-right">
+                                                                        {row.race_p3_name || "Nog niet ingevuld"}
+                                                                    </span>
+                                                                </div>
+                                                            </div>
                                                         </div>
 
-                                                        <div className="space-y-1.5 text-xs">
-                                                            <div className="flex items-center justify-between gap-3">
-                                                                <span className="font-f1 font-black italic text-white shrink-0">
-                                                                    P1
-                                                                </span>
-                                                                <span className="font-f1 font-black italic uppercase text-white truncate text-right">
-                                                                    {row.winner_name || "Nog niet ingevuld"}
-                                                                </span>
+                                                        {videoEmbed && (
+                                                            <div className="flex justify-center">
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() =>
+                                                                        setOpenHistoryVideoIds((prev) => ({
+                                                                            ...prev,
+                                                                            [rowKey]: !prev[rowKey],
+                                                                        }))
+                                                                    }
+                                                                    aria-expanded={isVideoOpen}
+                                                                    className="bg-[#e10600] hover:bg-white hover:text-[#e10600] text-white font-f1 font-black italic uppercase px-4 py-2 rounded-xl text-[11px] tracking-wider transition-colors"
+                                                                >
+                                                                    {isVideoOpen ? "SLUIT VIDEO" : "VIDEO"}
+                                                                </button>
                                                             </div>
-                                                            <div className="flex items-center justify-between gap-3">
-                                                                <span className="font-f1 font-black italic text-white shrink-0">
-                                                                    P2
-                                                                </span>
-                                                                <span className="font-f1 font-black italic uppercase text-white truncate text-right">
-                                                                    {row.race_p2_name || "Nog niet ingevuld"}
-                                                                </span>
-                                                            </div>
-                                                            <div className="flex items-center justify-between gap-3">
-                                                                <span className="font-f1 font-black italic text-white shrink-0">
-                                                                    P3
-                                                                </span>
-                                                                <span className="font-f1 font-black italic uppercase text-white truncate text-right">
-                                                                    {row.race_p3_name || "Nog niet ingevuld"}
-                                                                </span>
-                                                            </div>
-                                                        </div>
+                                                        )}
                                                     </div>
 
-                                                    <div className="rounded-xl bg-[#0e1117]/85 border border-white/5 px-4 py-3.5 space-y-2.5">
-                                                        <div className="flex items-center justify-between gap-2 pb-1 min-w-0">
-                                                            <span className="font-f1 text-xs font-black italic uppercase tracking-wider text-white truncate">
-                                                                QUALIFYING TOP 3
-                                                            </span>
-                                                            {row.pole_time && (
-                                                                <span className="font-f1 text-xs font-black italic uppercase tracking-wider text-white bg-white/10 px-2 py-0.5 rounded shrink-0">
-                                                                    POLE {row.pole_time}
-                                                                </span>
-                                                            )}
-                                                        </div>
+                                                    <div className="rounded-xl bg-[#0e1117]/85 border border-white/5 px-3.5 py-3 space-y-2 min-w-0">
+                                                        <p className="font-f1 text-[11px] font-black italic uppercase tracking-wider text-white truncate">
+                                                            KWALIFICATIE
+                                                        </p>
 
                                                         <div className="space-y-1.5 text-xs">
-                                                            <div className="flex items-center justify-between gap-3">
+                                                            <div className="flex items-center justify-between gap-2 min-w-0">
                                                                 <span className="font-f1 font-black italic text-white shrink-0">
                                                                     P1
                                                                 </span>
-                                                                <span className="font-f1 font-black italic uppercase text-white truncate text-right">
+                                                                <span className="font-f1 font-bold uppercase text-slate-300 truncate text-right">
                                                                     {row.pole_name || "Nog niet ingevuld"}
                                                                 </span>
                                                             </div>
-                                                            <div className="flex items-center justify-between gap-3">
+                                                            <div className="flex items-center justify-between gap-2 min-w-0">
                                                                 <span className="font-f1 font-black italic text-white shrink-0">
                                                                     P2
                                                                 </span>
-                                                                <span className="font-f1 font-black italic uppercase text-white truncate text-right">
+                                                                <span className="font-f1 font-bold uppercase text-slate-300 truncate text-right">
                                                                     {row.qualy_p2_name || "Nog niet ingevuld"}
                                                                 </span>
                                                             </div>
-                                                            <div className="flex items-center justify-between gap-3">
+                                                            <div className="flex items-center justify-between gap-2 min-w-0">
                                                                 <span className="font-f1 font-black italic text-white shrink-0">
                                                                     P3
                                                                 </span>
-                                                                <span className="font-f1 font-black italic uppercase text-white truncate text-right">
+                                                                <span className="font-f1 font-bold uppercase text-slate-300 truncate text-right">
                                                                     {row.qualy_p3_name || "Nog niet ingevuld"}
                                                                 </span>
                                                             </div>
@@ -986,40 +1000,15 @@ export default function PredictionPage() {
                                                 </div>
                                             )}
 
-                                            {(row.fastest_lap_driver || row.fastest_lap_time) && (
-                                                <div className="flex items-center justify-between gap-3 rounded-xl bg-[#0e1117]/60 border border-white/5 px-4 py-2 text-xs">
-                                                    <span className="font-f1 font-black italic uppercase tracking-wider text-white">
-                                                        Snelste ronde
-                                                    </span>
-                                                    <span className="text-white font-semibold">
-                                                        {row.fastest_lap_driver || "-"}
-                                                        {row.fastest_lap_time ? ` • ${row.fastest_lap_time}` : ""}
-                                                    </span>
-                                                </div>
-                                            )}
-
-                                            {(raceEmbed || qualyEmbed) && (
-                                                <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 pt-1">
-                                                    {raceEmbed && (
-                                                        <div className="aspect-video rounded-xl overflow-hidden border border-white/10">
-                                                            <iframe
-                                                                src={raceEmbed}
-                                                                title={`Race ${row.season}`}
-                                                                className="w-full h-full"
-                                                                allowFullScreen
-                                                            />
-                                                        </div>
-                                                    )}
-                                                    {qualyEmbed && (
-                                                        <div className="aspect-video rounded-xl overflow-hidden border border-white/10">
-                                                            <iframe
-                                                                src={qualyEmbed}
-                                                                title={`Qualy ${row.season}`}
-                                                                className="w-full h-full"
-                                                                allowFullScreen
-                                                            />
-                                                        </div>
-                                                    )}
+                                            {isVideoOpen && videoEmbed && (
+                                                <div className="aspect-video w-full rounded-xl overflow-hidden border border-white/10 bg-black">
+                                                    <iframe
+                                                        src={videoEmbed}
+                                                        title={`${circuitTitle || "Race"} ${row.season} video`}
+                                                        className="w-full h-full"
+                                                        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen"
+                                                        allowFullScreen
+                                                    />
                                                 </div>
                                             )}
                                         </div>
