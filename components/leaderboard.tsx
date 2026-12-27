@@ -6,13 +6,17 @@ import { createBrowserClient } from "@supabase/ssr";
 export const dynamic = "force-dynamic";
 
 // --- Interfaces ---
+interface CircuitRef {
+  slug?: string | null;
+}
+
 interface RaceInfo {
   id: number;
   year: number;
-  slug: string;
   has_sprint: boolean;
   race_start: string;
   status: string;
+  circuits?: CircuitRef | CircuitRef[] | null;
 }
 
 interface LeaderboardEntry {
@@ -32,6 +36,11 @@ interface LeaderboardEntry {
 
 interface LeaderboardProps {
   year?: number;
+}
+
+function getRaceSlug(race: RaceInfo): string {
+  const circuit = Array.isArray(race.circuits) ? race.circuits[0] : race.circuits;
+  return (circuit?.slug || `R${race.id}`).toUpperCase();
 }
 
 function TrophyIcon({ type }: { type: "gold" | "silver" | "bronze" }) {
@@ -79,20 +88,37 @@ export default function Leaderboard({ year = 2027 }: LeaderboardProps) {
     async function fetchFullLeaderboard() {
       setLoading(true);
 
-      // Haal alle races van het geselecteerde seizoen op
-      const { data: races } = await supabase
+      // Haal alle races van het geselecteerde seizoen op incl. slug via circuits-join
+      const { data: races, error: racesError } = await supabase
         .from("races")
-        .select("id, year, slug, has_sprint, race_start, status")
+        .select(`
+          id,
+          year,
+          has_sprint,
+          race_start,
+          status,
+          circuits (
+            slug
+          )
+        `)
         .eq("year", year)
         .order("race_start", { ascending: true });
 
-      const seasonRaces = races || [];
+      if (racesError) {
+        console.error("Leaderboard races query error:", racesError);
+      }
+
+      const seasonRaces = (races as RaceInfo[] | null) || [];
       const seasonRaceIds = seasonRaces.map((r) => r.id);
 
-      const { data: board } = await supabase
+      const { data: board, error: boardError } = await supabase
         .from("leaderboard")
         .select("user_id, nickname, urer_name, trophy, grand_total")
         .order("grand_total", { ascending: false });
+
+      if (boardError) {
+        console.error("Leaderboard view query error:", boardError);
+      }
 
       if (seasonRaceIds.length === 0) {
         if (!isCancelled) {
@@ -141,7 +167,6 @@ export default function Leaderboard({ year = 2027 }: LeaderboardProps) {
       );
 
       if (uniqueBoard.length > 0 && seasonRaces.length > 0) {
-        // Neem elke race van dit seizoen mee waarvoor ten minste één score bestaat
         const filteredRaces = seasonRaces.filter((race) => {
           const hasQ = qScores.data?.some((s) => s.race_id === race.id);
           const hasR = rScores.data?.some((s) => s.race_id === race.id);
@@ -254,7 +279,7 @@ export default function Leaderboard({ year = 2027 }: LeaderboardProps) {
                       colSpan={race.has_sprint ? 3 : 2}
                       className="py-2 px-2 text-center border-l border-white/10 font-black text-white bg-black/20 border-b border-white/5 text-[11px] tracking-tighter"
                     >
-                      {race.slug}
+                      {getRaceSlug(race)}
                     </th>
                   ))}
                 </tr>
