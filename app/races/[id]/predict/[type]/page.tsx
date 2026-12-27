@@ -25,15 +25,48 @@ interface OpenF1Driver {
     headshot_url?: string | null;
 }
 
+interface CircuitHistoryRow {
+    id: number | string;
+    season: number;
+    winner_name: string;
+    winner_team?: string | null;
+    race_p2_name?: string | null;
+    race_p3_name?: string | null;
+    pole_name?: string | null;
+    qualy_p2_name?: string | null;
+    qualy_p3_name?: string | null;
+    pole_time?: string | null;
+    fastest_lap_driver?: string | null;
+    fastest_lap_time?: string | null;
+    race_youtube_url?: string | null;
+    qualy_youtube_url?: string | null;
+}
+
+interface CircuitInfo {
+    id: number;
+    slug?: string | null;
+    name?: string | null;
+    city?: string | null;
+    country?: string | null;
+    track_length_km?: number | null;
+    circuit_image_url?: string | null;
+    lap_record_time?: string | null;
+    lap_record_driver?: string | null;
+    lap_record_year?: number | null;
+    circuit_history?: CircuitHistoryRow[] | null;
+}
+
 interface RaceData {
     id: number;
+    year?: number;
+    round?: number;
     has_sprint?: boolean;
     sprint_race_start: string | null;
     qualifying_start: string | null;
     race_start: string | null;
     race_name?: string;
-    city_name?: string;
-    circuit_id?: string | null;
+    circuit_id?: number | null;
+    circuits?: CircuitInfo | CircuitInfo[] | null;
     [key: string]: any;
 }
 
@@ -41,14 +74,6 @@ interface SessionResultRow {
     position: number;
     driver_id: string;
     time_text?: string | null;
-}
-
-interface CircuitHistoryRow {
-    id: string;
-    season: number;
-    winner_name: string;
-    pole_name?: string | null;
-    fastest_lap_name?: string | null;
 }
 
 type SessionType = "FP3" | "SPRINT_QUALY" | "SPRINT" | "QUALY";
@@ -98,7 +123,6 @@ function buildSlides(typeParam: string | string[] | undefined, hasSprint: boolea
         ];
     }
 
-    // Standaard: race
     return [
         { key: "predict", label: "Predict" },
         { key: "qualy_result", label: "Quali Uitslag" },
@@ -119,6 +143,17 @@ function formatTeamColour(colour?: string | null): string {
     if (!colour) return "#e10600";
     const clean = colour.replace(/^#/, "").trim();
     return clean ? `#${clean}` : "#e10600";
+}
+
+function getCircuitInfo(race: RaceData | null): CircuitInfo | null {
+    if (!race?.circuits) return null;
+    return Array.isArray(race.circuits) ? race.circuits[0] ?? null : race.circuits;
+}
+
+function getYouTubeEmbedUrl(url?: string | null): string | null {
+    if (!url) return null;
+    const match = url.match(/(?:youtu\.be\/|youtube\.com\/(?:watch\?v=|embed\/|shorts\/))([a-zA-Z0-9_-]{11})/);
+    return match ? `https://www.youtube.com/embed/${match[1]}` : null;
 }
 
 function mapTableRows(
@@ -166,7 +201,6 @@ export default function PredictionPage() {
     const [saving, setSaving] = useState(false);
     const [isPastDeadline, setIsPastDeadline] = useState(false);
 
-    // Oneindige carrousel state (3 zichtbare slots: prev, current, next)
     const stageRef = useRef<HTMLDivElement | null>(null);
     const touchStartRef = useRef<{ x: number; y: number } | null>(null);
     const swipeAxisRef = useRef<"undecided" | "x" | "y">("undecided");
@@ -175,7 +209,6 @@ export default function PredictionPage() {
     const [isAnimatingSlide, setIsAnimatingSlide] = useState<boolean>(false);
     const [copyFeedback, setCopyFeedback] = useState<string | null>(null);
 
-    // Data per sessietype uit aparte Supabase-tabellen
     const [circuitHistory, setCircuitHistory] = useState<CircuitHistoryRow[]>([]);
     const [sessionResults, setSessionResults] = useState<Record<SessionType, SessionResultRow[]>>({
         FP3: [],
@@ -215,6 +248,9 @@ export default function PredictionPage() {
         () => buildSlides(type, Boolean(race?.has_sprint)),
         [type, race?.has_sprint]
     );
+
+    const circuitInfo = useMemo(() => getCircuitInfo(race), [race]);
+    const circuitTitle = circuitInfo?.name || circuitInfo?.city || race?.race_name || "";
 
     useEffect(() => {
         setActiveSlide(0);
@@ -307,14 +343,64 @@ export default function PredictionPage() {
         async function fetchData() {
             const { data: raceData } = await supabase
                 .from("races")
-                .select("*")
+                .select(`
+                    id,
+                    year,
+                    round,
+                    race_name,
+                    has_sprint,
+                    circuit_id,
+                    fp1_start,
+                    fp2_start,
+                    fp3_start,
+                    qualifying_start,
+                    sprint_race_start,
+                    race_start,
+                    status,
+                    circuits (
+                        id,
+                        slug,
+                        name,
+                        city,
+                        country,
+                        track_length_km,
+                        circuit_image_url,
+                        lap_record_time,
+                        lap_record_driver,
+                        lap_record_year,
+                        circuit_history (
+                            id,
+                            season,
+                            winner_name,
+                            winner_team,
+                            race_p2_name,
+                            race_p3_name,
+                            pole_name,
+                            qualy_p2_name,
+                            qualy_p3_name,
+                            pole_time,
+                            fastest_lap_driver,
+                            fastest_lap_time,
+                            race_youtube_url,
+                            qualy_youtube_url
+                        )
+                    )
+                `)
                 .eq("id", raceId)
                 .single();
 
             if (raceData && isMounted) {
-                setRace(raceData);
-                if (raceData[config.timeField]) {
-                    const deadline = new Date(raceData[config.timeField]);
+                const typedRace = raceData as RaceData;
+                setRace(typedRace);
+
+                const joinedCircuit = getCircuitInfo(typedRace);
+                const historyRows = Array.isArray(joinedCircuit?.circuit_history)
+                    ? [...joinedCircuit.circuit_history].sort((a, b) => b.season - a.season)
+                    : [];
+                setCircuitHistory(historyRows);
+
+                if (typedRace[config.timeField]) {
+                    const deadline = new Date(typedRace[config.timeField]);
                     if (new Date() > deadline) {
                         setIsPastDeadline(true);
                     }
@@ -403,7 +489,6 @@ export default function PredictionPage() {
 
             if (isMounted) {
                 setSessionResults(grouped);
-                setCircuitHistory([]);
             }
 
             const { data: { session } } = await supabase.auth.getSession();
@@ -747,86 +832,110 @@ export default function PredictionPage() {
         if (key === "history") {
             return (
                 <div className="px-4 md:px-6 pt-6 space-y-4">
-                    <div className="bg-[#161a23] border border-slate-800 rounded-2xl p-5">
+                    <div className="bg-[#161a23] border border-slate-800 rounded-2xl p-5 space-y-2">
                         <p className="text-[10px] font-f1 font-black italic uppercase tracking-widest text-[#e10600]">
                             Circuit Historie
                         </p>
-                        <h2 className="font-f1 text-xl font-black italic uppercase mt-1">
-                            Laatste 3 Races — {race?.race_name || "Circuit"}
+                        <h2 className="font-f1 text-xl font-black italic uppercase">
+                            {circuitTitle}
                         </h2>
-                        <p className="text-xs text-slate-400 mt-2">
-                            Klaar voor koppeling met jullie bestaande historietabel in Supabase.
-                        </p>
+                        <div className="flex flex-wrap gap-3 text-xs text-slate-400">
+                            {circuitInfo?.city && <span>{circuitInfo.city}</span>}
+                            {circuitInfo?.track_length_km && <span>• {circuitInfo.track_length_km} km</span>}
+                            {circuitInfo?.lap_record_time && (
+                                <span>
+                                    • Record: {circuitInfo.lap_record_time}
+                                    {circuitInfo.lap_record_driver ? ` (${circuitInfo.lap_record_driver})` : ""}
+                                </span>
+                            )}
+                        </div>
                     </div>
 
                     {circuitHistory.length === 0 ? (
-                        <div className="space-y-3">
-                            {[1, 2, 3].map((edition) => (
-                                <div
-                                    key={edition}
-                                    className="bg-[#161a23]/80 border border-slate-800/70 rounded-xl p-4 flex items-center justify-between"
-                                >
-                                    <div>
-                                        <p className="font-f1 font-black italic uppercase text-sm text-slate-300">
-                                            Editie #{edition}
-                                        </p>
-                                        <p className="text-[11px] text-slate-500 mt-0.5">
-                                            Nog geen historie-query gekoppeld
-                                        </p>
-                                    </div>
-                                    <span className="text-[10px] font-f1 italic uppercase text-slate-500">
-                                        Pending
-                                    </span>
-                                </div>
-                            ))}
+                        <div className="bg-[#161a23]/80 border border-slate-800/70 rounded-xl p-5 text-center">
+                            <p className="font-f1 font-black italic uppercase text-sm text-slate-300">
+                                Nog geen historie beschikbaar
+                            </p>
                         </div>
                     ) : (
                         <div className="space-y-3">
-                            {circuitHistory.slice(0, 3).map((item) => (
-                                <div
-                                    key={item.id}
-                                    className="bg-[#161a23] border border-slate-800 rounded-xl p-4"
-                                >
-                                    <p className="font-f1 font-black italic uppercase text-sm text-white">
-                                        {item.season} — Winnaar: {item.winner_name}
-                                    </p>
-                                    {item.pole_name && (
-                                        <p className="text-xs text-slate-400 mt-1">Pole: {item.pole_name}</p>
-                                    )}
-                                </div>
-                            ))}
+                            {circuitHistory.map((row) => {
+                                const raceEmbed = getYouTubeEmbedUrl(row.race_youtube_url);
+                                const qualyEmbed = getYouTubeEmbedUrl(row.qualy_youtube_url);
+                                return (
+                                    <div
+                                        key={row.id}
+                                        className="bg-[#161a23] border border-slate-800/70 rounded-2xl p-4 space-y-3"
+                                    >
+                                        <div className="flex items-center justify-between">
+                                            <span className="font-f1 font-black italic text-base text-[#e10600]">
+                                                Seizoen {row.season}
+                                            </span>
+                                            {row.pole_time && (
+                                                <span className="text-xs font-f1 text-slate-400">
+                                                    Pole: {row.pole_time}
+                                                </span>
+                                            )}
+                                        </div>
+                                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs text-slate-300">
+                                            <div>
+                                                <span className="text-slate-500 uppercase font-bold">Race P1–P3: </span>
+                                                {[row.winner_name, row.race_p2_name, row.race_p3_name]
+                                                    .filter(Boolean)
+                                                    .join(" • ")}
+                                            </div>
+                                            <div>
+                                                <span className="text-slate-500 uppercase font-bold">Qualy P1–P3: </span>
+                                                {[row.pole_name, row.qualy_p2_name, row.qualy_p3_name]
+                                                    .filter(Boolean)
+                                                    .join(" • ")}
+                                            </div>
+                                        </div>
+                                        {(raceEmbed || qualyEmbed) && (
+                                            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-1">
+                                                {raceEmbed && (
+                                                    <div className="aspect-video rounded-xl overflow-hidden border border-slate-800">
+                                                        <iframe
+                                                            src={raceEmbed}
+                                                            title={`Race ${row.season}`}
+                                                            className="w-full h-full"
+                                                            allowFullScreen
+                                                        />
+                                                    </div>
+                                                )}
+                                                {qualyEmbed && (
+                                                    <div className="aspect-video rounded-xl overflow-hidden border border-slate-800">
+                                                        <iframe
+                                                            src={qualyEmbed}
+                                                            title={`Qualy ${row.season}`}
+                                                            className="w-full h-full"
+                                                            allowFullScreen
+                                                        />
+                                                    </div>
+                                                )}
+                                            </div>
+                                        )}
+                                    </div>
+                                );
+                            })}
                         </div>
                     )}
                 </div>
             );
         }
 
-        // Slide: weather_news
         return (
-            <div className="px-4 md:px-6 pt-6 space-y-4">
-                <div className="bg-[#161a23] border border-slate-800 rounded-2xl p-5">
+            <div className="px-4 md:px-6 pt-6">
+                <div className="bg-[#161a23] border border-slate-800 rounded-2xl p-5 space-y-2">
                     <p className="text-[10px] font-f1 font-black italic uppercase tracking-widest text-[#e10600]">
-                        Weer & Nieuws
+                        Nieuws & Weer
                     </p>
-                    <h2 className="font-f1 text-xl font-black italic uppercase mt-1">
-                        {race?.city_name || race?.race_name || "Circuit"} — Actueel & Voorspelling
+                    <h2 className="font-f1 text-xl font-black italic uppercase">
+                        {circuitTitle}
                     </h2>
-                    <p className="text-xs text-slate-400 mt-2">
-                        Placeholder voor je weer-API (actueel + weekendvoorspelling) en het laatste F1-nieuws.
+                    <p className="text-xs text-slate-400">
+                        Weer- en nieuwsintegratie volgt binnenkort.
                     </p>
-                </div>
-
-                <div className="grid grid-cols-2 gap-3">
-                    <div className="bg-[#161a23]/80 border border-slate-800/70 rounded-xl p-4">
-                        <p className="text-[10px] font-f1 uppercase tracking-widest text-slate-500">Actueel</p>
-                        <p className="font-f1 text-lg font-black italic text-slate-300 mt-1">— °C</p>
-                        <p className="text-[11px] text-slate-500 mt-0.5">Koppeling nog te maken</p>
-                    </div>
-                    <div className="bg-[#161a23]/80 border border-slate-800/70 rounded-xl p-4">
-                        <p className="text-[10px] font-f1 uppercase tracking-widest text-slate-500">Regenkans</p>
-                        <p className="font-f1 text-lg font-black italic text-slate-300 mt-1">— %</p>
-                        <p className="text-[11px] text-slate-500 mt-0.5">Koppeling nog te maken</p>
-                    </div>
                 </div>
             </div>
         );
@@ -834,93 +943,84 @@ export default function PredictionPage() {
 
     if (loading) {
         return (
-            <div className="min-h-screen bg-[#0f111a] flex items-center justify-center font-f1 text-[#e10600] italic animate-pulse">
-                SYNCING WITH PIT WALL...
+            <div className="min-h-screen bg-[#0f111a] flex items-center justify-center font-f1 italic text-[#e10600]">
+                GRID LADEN...
             </div>
         );
     }
 
     return (
         <div className="min-h-screen bg-[#0f111a] text-white pb-32">
-            <div className="max-w-xl mx-auto">
-                {/* Sticky Header zonder tab-knoppen */}
-                <div className="sticky top-0 z-[100] bg-[#0f111a]/95 backdrop-blur-md pt-4 pb-4 px-4 md:px-6 border-b border-slate-800">
-                    <div className="flex items-center justify-between gap-4">
-                        <header>
-                            <button
-                                onClick={() => router.back()}
-                                className="group flex items-center gap-2 text-slate-500 text-[10px] font-f1 uppercase mb-1.5 tracking-widest hover:text-[#e10600] transition-colors"
-                            >
-                                <span className="text-lg leading-none">←</span> Terug
-                            </button>
-                            <h1 className="font-f1 text-2xl font-black italic uppercase tracking-tighter leading-none">
-                                Predict <span className="text-[#e10600]">{type}</span>
-                            </h1>
-                            <p className="text-[10px] text-slate-400 font-f1 italic uppercase tracking-widest mt-1.5">
-                                {slides[activeSlide]?.label} • {activeSlide + 1}/{slides.length} • Swipe ∞
-                            </p>
-                            {isPastDeadline && (
-                                <p className="text-[#e10600] font-f1 italic text-[10px] uppercase mt-1 animate-pulse">
-                                    🔒 Sessie gestart - Gesloten
-                                </p>
-                            )}
-                        </header>
-
-                        {!isPastDeadline ? (
-                            <button
-                                onClick={handleSave}
-                                disabled={saving}
-                                className="flex-shrink-0 bg-[#e10600] hover:bg-white hover:text-[#e10600] disabled:opacity-30 text-white font-f1 font-black italic uppercase px-5 py-3 rounded-xl shadow-lg transition-all duration-300 tracking-widest text-[10px]"
-                            >
-                                {saving ? "Storing..." : "Bevestigen"}
-                            </button>
-                        ) : (
-                            <div className="bg-slate-900 border border-slate-800 text-slate-500 font-f1 font-black italic uppercase px-4 py-3 rounded-xl text-[10px]">
-                                Gesloten
-                            </div>
-                        )}
+            <header className="sticky top-0 z-40 bg-[#0f111a]/95 backdrop-blur-md border-b border-slate-800/80 px-4 md:px-6 py-4">
+                <div className="max-w-3xl mx-auto flex items-center justify-between gap-3">
+                    <div className="min-w-0">
+                        <p className="text-[10px] font-f1 font-black italic uppercase tracking-widest text-[#e10600] truncate">
+                            {circuitTitle || race?.race_name}
+                        </p>
+                        <h1 className="font-f1 text-xl md:text-2xl font-black italic uppercase truncate">
+                            {config.title}
+                        </h1>
                     </div>
 
-                    {copyFeedback && (
-                        <p className="text-emerald-400 font-f1 italic text-[10px] uppercase mt-2 tracking-wider">
-                            ✓ {copyFeedback}
-                        </p>
-                    )}
+                    <button
+                        type="button"
+                        onClick={handleSave}
+                        disabled={saving || isPastDeadline}
+                        className="bg-[#e10600] hover:bg-white hover:text-[#e10600] disabled:opacity-40 text-white font-f1 font-black italic uppercase px-4 py-2 rounded-xl text-xs tracking-wider transition-colors shrink-0"
+                    >
+                        {saving ? "Opslaan..." : isPastDeadline ? "Gesloten" : "Opslaan"}
+                    </button>
                 </div>
 
-                {/* Oneindige 3-slot swipe-baan */}
+                <div className="max-w-3xl mx-auto flex gap-2 mt-3 overflow-x-auto pb-1">
+                    {slides.map((s, idx) => (
+                        <button
+                            key={s.key}
+                            type="button"
+                            onClick={() => {
+                                setIsAnimatingSlide(false);
+                                setDragOffsetX(0);
+                                setActiveSlide(idx);
+                            }}
+                            className={`px-3 py-1.5 rounded-lg text-[10px] font-f1 font-black italic uppercase tracking-wider shrink-0 transition-colors ${
+                                idx === activeSlide
+                                    ? "bg-white text-[#0f111a]"
+                                    : "bg-[#161a23] text-slate-400 border border-slate-800"
+                            }`}
+                        >
+                            {s.label}
+                        </button>
+                    ))}
+                </div>
+
+                {copyFeedback && (
+                    <div className="max-w-3xl mx-auto mt-2 text-[11px] text-green-400 font-f1 italic">
+                        {copyFeedback}
+                    </div>
+                )}
+            </header>
+
+            <main className="max-w-3xl mx-auto">
                 <div
                     ref={stageRef}
                     onTouchStart={handleTouchStart}
                     onTouchMove={handleTouchMove}
                     onTouchEnd={handleTouchEnd}
-                    className="relative overflow-hidden"
+                    className="overflow-hidden"
                 >
                     <div
                         style={{
                             transform: `translate3d(calc(-100% + ${dragOffsetX}px), 0, 0)`,
-                            transition: isAnimatingSlide ? "transform 220ms cubic-bezier(0.22, 1, 0.36, 1)" : "none",
+                            transition: isAnimatingSlide ? "transform 220ms ease-out" : "none",
                         }}
-                        className="flex w-full will-change-transform"
+                        className="flex w-full"
                     >
-                        <div className="w-full flex-shrink-0">{renderSlideContent(prevIndex)}</div>
-                        <div className="w-full flex-shrink-0">{renderSlideContent(activeSlide)}</div>
-                        <div className="w-full flex-shrink-0">{renderSlideContent(nextIndex)}</div>
+                        <div className="w-full shrink-0">{renderSlideContent(prevIndex)}</div>
+                        <div className="w-full shrink-0">{renderSlideContent(activeSlide)}</div>
+                        <div className="w-full shrink-0">{renderSlideContent(nextIndex)}</div>
                     </div>
                 </div>
-
-                {/* Passieve stippen-indicator onderin (niet klikbaar) */}
-                <div className="flex items-center justify-center gap-2 mt-6 pointer-events-none" aria-hidden="true">
-                    {slides.map((slide, idx) => (
-                        <div
-                            key={slide.key}
-                            className={`h-2 rounded-full transition-all ${
-                                activeSlide === idx ? "w-6 bg-[#e10600]" : "w-2 bg-slate-700"
-                            }`}
-                        />
-                    ))}
-                </div>
-            </div>
+            </main>
         </div>
     );
 }
