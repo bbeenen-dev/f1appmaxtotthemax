@@ -5,23 +5,27 @@ import { useSearchParams } from 'next/navigation';
 import { createBrowserClient } from '@supabase/ssr';
 import Link from 'next/link';
 
+interface CircuitInfo {
+  slug?: string | null;
+  name?: string | null;
+  city?: string | null;
+  circuit_image_url?: string | null;
+}
+
 interface Race {
   id: number;
   round: number;
   year: number;
-  slug?: string | null;
   race_name: string;
-  city_name: string;
   race_start: string;
   fp1_start: string;
   fp2_start: string;
   fp3_start: string;
   qualifying_start: string;
   sprint_race_start?: string;
-  circuit_image_url?: string | null;
-  track_image_url?: string | null;
   has_sprint: boolean;
   status: string;
+  circuits?: CircuitInfo | CircuitInfo[] | null;
 }
 
 interface Prediction {
@@ -29,11 +33,15 @@ interface Prediction {
   type: 'race' | 'qualy' | 'sprint';
 }
 
-function getCircuitImageSrc(race: Race): string | null {
-  const explicit = race.circuit_image_url || race.track_image_url;
-  if (explicit) return explicit;
+function getCircuitData(race: Race): CircuitInfo | null {
+  if (!race.circuits) return null;
+  return Array.isArray(race.circuits) ? race.circuits[0] ?? null : race.circuits;
+}
 
-  const source = `${race.slug ?? ''} ${race.race_name ?? ''} ${race.city_name ?? ''}`.toLowerCase();
+function getCircuitImageSrc(race: Race, circuit: CircuitInfo | null): string | null {
+  if (circuit?.circuit_image_url) return circuit.circuit_image_url;
+
+  const source = `${circuit?.slug ?? ''} ${race.race_name ?? ''} ${circuit?.city ?? ''}`.toLowerCase();
   if (source.includes('bahrain') || source.includes('bahrein') || source.includes('sakhir')) {
     return '/circuits/bahrain.svg';
   }
@@ -63,15 +71,34 @@ function CalendarPageContent() {
       setLoading(true);
       const { data: { user } } = await supabase.auth.getUser();
 
-      // Filter op geselecteerd jaar (standaard 2027) en status 'scheduled'
+      // Filter op geselecteerd jaar (standaard 2027) en status 'scheduled', incl. join naar circuits
       const { data: racesData } = await supabase
         .from('races')
-        .select('*')
+        .select(`
+          id,
+          round,
+          year,
+          race_name,
+          race_start,
+          fp1_start,
+          fp2_start,
+          fp3_start,
+          qualifying_start,
+          sprint_race_start,
+          has_sprint,
+          status,
+          circuits (
+            slug,
+            name,
+            city,
+            circuit_image_url
+          )
+        `)
         .eq('year', selectedYear)
         .eq('status', 'scheduled')
         .order('round', { ascending: true });
 
-      const seasonRaces = racesData || [];
+      const seasonRaces = (racesData as Race[] | null) || [];
       if (!isCancelled) {
         setRaces(seasonRaces);
       }
@@ -192,7 +219,10 @@ function CalendarPageContent() {
             const needsSprint = race.has_sprint;
             const isComplete = needsSprint ? (hasQualy && hasRace && hasSprint) : (hasQualy && hasRace);
             const dateRangeLabel = formatDateRange(race.fp1_start, race.race_start);
-            const circuitSrc = getCircuitImageSrc(race);
+            const circuit = getCircuitData(race);
+            const circuitCity = circuit?.city ?? '';
+            const circuitSlug = circuit?.slug ?? '';
+            const circuitSrc = getCircuitImageSrc(race, circuit);
 
             return (
               <Link
@@ -237,7 +267,7 @@ function CalendarPageContent() {
                           {race.race_name}
                         </h2>
                         <p className="text-slate-200 font-f1 font-black uppercase text-sm tracking-widest italic">
-                          {race.city_name}
+                          {circuitCity}
                         </p>
                       </div>
                     </div>
@@ -252,7 +282,7 @@ function CalendarPageContent() {
                         />
                       ) : (
                         <span className="text-[10px] font-f1 font-black italic uppercase tracking-widest text-slate-500/60">
-                          {race.slug || `R${race.round}`}
+                          {circuitSlug || `R${race.round}`}
                         </span>
                       )}
                     </div>
