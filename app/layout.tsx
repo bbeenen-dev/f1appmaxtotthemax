@@ -1,6 +1,6 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Geist } from "next/font/google";
-import localFont from "next/font/local"; // Voeg deze import toe
+import localFont from "next/font/local";
 import { ThemeProvider } from "next-themes";
 import "./globals.css";
 import Navbar from "@/components/navbar";
@@ -30,9 +30,23 @@ const f1Font = localFont({
   variable: "--font-f1", // CSS variabele om in Tailwind te gebruiken
 });
 
+export const viewport: Viewport = {
+  themeColor: "#0f111a",
+};
+
 export const metadata: Metadata = {
   title: "F1 Max to the Max | Poule",
   description: "De ultieme F1 voorspellingsapp",
+  manifest: "/manifest.webmanifest",
+  icons: {
+    icon: [
+      { url: "/icons/icon-192.png", sizes: "192x192", type: "image/png" },
+      { url: "/icons/icon-512.png", sizes: "512x512", type: "image/png" },
+    ],
+    apple: [
+      { url: "/icons/apple-touch-icon.png", sizes: "180x180", type: "image/png" },
+    ],
+  },
 };
 
 export default function RootLayout({
@@ -42,8 +56,7 @@ export default function RootLayout({
 }) {
   return (
     <html lang="nl" suppressHydrationWarning>
-      {/* We voegen hier beide font-variabelen toe aan de body */}
-      <body 
+      <body
         className={`${geistSans.variable} ${f1Font.variable} font-sans bg-[#0f111a] text-white antialiased`}
       >
         <ThemeProvider attribute="class" defaultTheme="dark" enableSystem={false}>
